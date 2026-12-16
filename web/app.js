@@ -1406,15 +1406,23 @@ function assignLabels(mediums, sides) {
 // 개인 토큰이 필요(무료). 분당 60회 제한 → 1초에 한 번씩
 let dcChain = Promise.resolve();
 let dcLast = 0;
-function dc(path, params = {}) {
+function dc(path, params = {}, token = '') {
   const run = async () => {
     for (let attempt = 0; attempt < 4; attempt++) {
       const wait = dcLast + 1100 - Date.now();
       if (wait > 0) await sleep(wait);
       dcLast = Date.now();
-      const res = await fetch(`https://api.discogs.com/${path}?${new URLSearchParams(params)}`, {
-        headers: { Authorization: `Discogs token=${settings.discogsToken}` }, // 토큰은 주소가 아니라 헤더로
-      });
+      let res;
+      try {
+        res = await fetch(`https://api.discogs.com/${path}?${new URLSearchParams(params)}`, {
+          headers: { Authorization: `Discogs token=${token || settings.discogsToken}` }, // 토큰은 주소가 아니라 헤더로
+        });
+      } catch {
+        // Discogs 는 토큰을 거부할 때 브라우저용 헤더를 빼고 답해서 'Failed to fetch' 로만 보여요.
+        // 토큰 없이 한 번 물어봐서 닿으면 → 토큰 문제, 안 닿으면 → 연결 문제(차단 확장 프로그램 등)
+        const reachable = await fetch('https://api.discogs.com/').then(() => true, () => false);
+        throw new ApiError(t(reachable ? 'discogsInvalid' : 'discogsBlocked'));
+      }
       if (res.status === 401 || res.status === 403) throw new ApiError(t('discogsInvalid'));
       if (res.status === 429) { await sleep(3000 + attempt * 2000); continue; }
       if (!res.ok) throw new Error(`Discogs ${res.status}`);
@@ -2786,19 +2794,27 @@ $('#keyDel').addEventListener('click', () => {
 });
 
 // Discogs 토큰
-function saveDiscogs() {
-  const v = $('#dcInput').value.trim();
+async function saveDiscogs() {
+  const v = $('#dcInput').value.trim().replace(/^Discogs\s+token=/i, '').replace(/^["']|["']$/g, '');
   if (!v) { $('#dcInput').focus(); return; }
-  settings.discogsToken = v;
-  saveSettings();
-  closeKeyBox();
-  toast(t('dcSaved'));
-  upgradeVirtualLps();
+  // 저장하기 전에 Discogs 에 토큰이 맞는지 물어보기
+  toast(t('dcChecking'));
+  try {
+    const me = await dc('oauth/identity', {}, v);
+    settings.discogsToken = v;
+    saveSettings();
+    closeKeyBox();
+    toast(t('dcSavedAs', { u: me.username || '' }));
+    upgradeVirtualLps();
+  } catch (e) {
+    toast(e instanceof ApiError ? e.message : t('discogsBusy'), 8000);
+    $('#dcInput').focus();
+  }
 }
 $('#dcSave').addEventListener('click', saveDiscogs);
 // Discogs 검색이 나아졌을 때(짧은 제목·번역 제목) 가상 LP 들을 한 번 다시 확인
-if (settings.discogsToken && LS.get('dcRetry', 0) < 1) {
-  LS.set('dcRetry', 1);
+if (settings.discogsToken && LS.get('dcRetry', 0) < 2) {
+  LS.set('dcRetry', 2);
   setTimeout(() => upgradeVirtualLps(), 4000);
 }
 $('#dcInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveDiscogs(); } });
