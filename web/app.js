@@ -2133,13 +2133,34 @@ function playlistArtists(items, author) {
   return out.slice(0, 3);
 }
 const luceneQ = (x) => '"' + String(x).replace(/["\\]/g, ' ').trim() + '"';
+// 'LEGEND(전설)' → ['LEGEND(전설)', 'LEGEND', '전설'] : 유튜브 뮤직은 영어·원어 제목을 같이 쓰는 일이 많아요
+function titleVariants(title) {
+  const out = [title];
+  const m = String(title).match(/^(.*?)\s*[(\[]([^()\[\]]+)[)\]]\s*$/);
+  if (m) out.push(m[1].trim(), m[2].trim());
+  return [...new Set(out.filter((x) => x && x.length >= 1))];
+}
+// 채널 이름(예: 'Jannabi')으로 MusicBrainz 아티스트 찾기 — 별칭(잔나비 ↔ JANNABI)까지 검색돼요
+async function mbArtistFor(name) {
+  try {
+    const j = await mb('artist', { query: `artist:${luceneQ(name)} OR alias:${luceneQ(name)}`, limit: '5' });
+    const hit = (j.artists || []).find((a) => a.score >= 90 && (isArtist(a.name, [name])
+      || (a.aliases || []).some((x) => isArtist(x.name, [name])) || isArtist(a['sort-name'] || '', [name])));
+    return hit ? { id: hit.id, name: hit.name } : null;
+  } catch { return null; }
+}
 async function findAlbumForPlaylist(title, artists, n) {
   if (!title) return null;
+  const titles = titleVariants(title);
   for (const artist of artists.slice(0, 2)) {
+    const a = await mbArtistFor(artist);
+    const by = a ? `arid:${a.id}` : `artist:${luceneQ(artist)}`;
+    const q = titles.map((x) => `release:${luceneQ(x)}`).join(' OR ');
     let j;
-    try { j = await mb('release', { query: `release:${luceneQ(title)} AND artist:${luceneQ(artist)}`, limit: '15' }); } catch { continue; }
-    const rels = (j.releases || []).filter((r) => r.score >= 80 && r['release-group']
-      && titleMatch(title, r.title) && isArtist(creditName(r['artist-credit']), [artist]));
+    try { j = await mb('release', { query: `(${q}) AND ${by}`, limit: '25' }); } catch { continue; }
+    const rels = (j.releases || []).filter((r) => r.score >= 70 && r['release-group']
+      && titles.some((x) => titleMatch(x, r.title) || titleMatch(x, r['release-group'].title || ''))
+      && (a ? (r['artist-credit'] || []).some((c) => c.artist && c.artist.id === a.id) : isArtist(creditName(r['artist-credit']), [artist])));
     if (!rels.length) continue;
     // 곡 수가 같은 발매반을 먼저
     rels.sort((x, y) => (Math.abs((x['track-count'] || 0) - n) - Math.abs((y['track-count'] || 0) - n)) || y.score - x.score);
@@ -2148,7 +2169,7 @@ async function findAlbumForPlaylist(title, artists, n) {
     const ac = r['artist-credit'] || [];
     return {
       rg: g.id, title: g.title || r.title, artist: creditName(ac),
-      arid: (ac[0] && ac[0].artist && ac[0].artist.id) || '',
+      arid: (a && a.id) || (ac[0] && ac[0].artist && ac[0].artist.id) || '',
       year: String(r.date || '').slice(0, 4), type: g['primary-type'] || '',
     };
   }
@@ -2196,9 +2217,8 @@ async function addAlbumFromPlaylist(list) {
   if (pastingLists.has(list)) return;
   pastingLists.add(list);
   try {
-    // 이 재생목록으로 이미 만든 LP(세트)가 있으면 그걸 보여 주기
+    // 이 재생목록으로 이미 만든 LP(세트)가 있어도, 실제 앨범을 다시 한 번 찾아봐요(찾으면 그걸로 바꿔요)
     const made = crate.filter((a) => a.key === 'yt:' + list || a.key.startsWith('yt:' + list + ':'));
-    if (made.length) { toast(t('plAlready', { a: dAlbum(made[0]) })); if (!curAlbum()) selectAlbum(made[0].key, { play: false }); return; }
     toast(t('plReading'));
     const meta = await playlistMeta(list);
     let items = null;
@@ -2209,7 +2229,7 @@ async function addAlbumFromPlaylist(list) {
     const artists = playlistArtists(items, meta.author);
 
     // 이미 담아 둔 앨범이면 그 앨범에, 아니면 MusicBrainz 에서 찾아 새로 담기
-    let al = crate.find((a) => a.playlist === list) || null;
+    let al = crate.find((a) => a.playlist === list && !made.includes(a)) || null;
     let added = false;
     if (!al) {
       const found = await findAlbumForPlaylist(title, artists, items.length);
@@ -2240,6 +2260,13 @@ async function addAlbumFromPlaylist(list) {
         al = null;
       }
     }
+    if (al && made.length) {
+      // 예전에 재생목록 그대로 만든 LP 는 실제 앨범 LP 로 바꾸기
+      if (made.some((m) => m.key === cur.key)) { desired.key = null; desired.playing = false; await reconcile(); }
+      for (const m of made) crate.splice(crate.indexOf(m), 1);
+      if (!added) { saveCrate(); renderCrate(); }
+    }
+    if (!al && made.length) { toast(t('plAlready', { a: dAlbum(made[0]) })); if (!curAlbum()) selectAlbum(made[0].key, { play: false }); return; }
     if (!al) {
       // 앨범을 못 찾으면 재생목록 그대로 가상 LP(길면 여러 장 세트)로
       const set = albumsFromPlaylist(list, title, playlistArtist(items, artists, meta.author), items);
