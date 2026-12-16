@@ -56,6 +56,27 @@ To stop, press `Ctrl+C` in the launcher window or close it.
 
 ---
 
+## Share on your network (lab or home)
+
+Your computer can serve LP Room to people on the same Wi-Fi or LAN, who open it in their own browsers. It isn't exposed to the whole internet.
+
+1. Start it
+   | OS | How |
+   |---|---|
+   | macOS | double-click `start-lan.command` (or `./start.sh --lan` in Terminal) |
+   | Windows | double-click `start-lan.bat` (or `start.bat lan`) |
+   | Linux | `./start.sh --lan` |
+2. Share the address the window prints (e.g. `http://10.0.0.12:8770`).
+3. It works while that window stays open. Stop it with Ctrl+C or by closing the window.
+
+Good to know:
+- **Everyone has their own crate and keys.** They're stored in each person's browser; nothing is saved on your computer.
+- **YouTube key:** each person should add their own. People sharing one key share its daily quota (10,000). If your key is restricted to websites, add `http://<your IP>:8770/*`.
+- **Staying awake:** on macOS your computer won't idle-sleep while sharing. Closing a laptop lid can still put it to sleep.
+- **The address can change** when you reconnect to the network, so check what the window prints.
+- **Can't connect?** Check that you're on the same network and that a firewall isn't blocking Python. Some campus or office Wi-Fi blocks device-to-device connections (then use wired LAN or a private network tool such as Tailscale).
+- Only share on networks you trust (on public Wi-Fi, run it without `--lan`).
+
 ## First steps
 
 1. The crate starts with a few example singles. Click any jacket: the record goes on the platter and the needle drops.
@@ -189,6 +210,7 @@ LP Room plays **only official recordings of the original**. If it isn't sure, it
 ```
 youtube-lp-turntable/
 ├─ start.command · start.sh · start.bat   launchers (serve web/ at localhost:8770)
+├─ start-lan.command · start-lan.bat     launch and share on your network
 ├─ web/                                   LP Room (plain HTML/CSS/JS, no build step)
 │  ├─ index.html     page structure
 │  ├─ style.css      design (turntable, crate, NOW PLAYING)
