@@ -143,7 +143,7 @@
 
 **원곡 공식 음원만** 틀어요. 확신이 없으면 그 곡은 틀지 않고 건너뛰어요(알림으로 알려줘요).
 
-1. MusicBrainz 에 그 앨범의 **유튜브 뮤직 공식 앨범 재생목록**(`OLAK5uy_…`) 링크가 있으면 키 없이 그대로 써요
+1. 그 앨범의 **유튜브 뮤직 공식 앨범 재생목록**(`OLAK5uy_…`)을 키 없이 자동으로 찾아요. MusicBrainz 에 연결된 링크 → 직접 붙여넣은 링크 → [Wikidata](https://www.wikidata.org)(위키백과의 공개 데이터) 순서예요. 유명한 앨범은 대부분 여기서 바로 연결되고, 검색 한도를 쓰지 않아요
 2. 없으면 API 키로 공식 앨범 재생목록을 찾아요. 앨범 제목과 아티스트가 맞고, 수록곡 대부분이 그 아티스트 것일 때만 써요
 3. 그래도 없는 곡은 곡마다 검색해서 후보를 걸러요
    - **같은 아티스트의 음원이어야 해요.** 채널 이름(`아티스트 - Topic`, 공식 채널)이나 자동 생성 음원 설명에 그 아티스트(다른 표기 포함, 예: 검정치마 ↔ The Black Skirts)가 없으면 제목이 같아도 탈락
@@ -180,7 +180,7 @@
 
 - **개인용으로만 쓰세요.** LP 감성을 위해 유튜브 플레이어를 화면에 보이지 않게 숨기고 소리만 써요. 유튜브 임베드 정책은 플레이어를 보이게(최소 200×200) 두도록 하고 있어서, 이 페이지를 공개 웹사이트로 운영하는 건 정책에 맞지 않아요
 - 음원은 모두 유튜브에서 재생되고, 이 페이지는 음원을 저장하거나 내려받지 않아요
-- 앨범·LP 정보는 [MusicBrainz](https://musicbrainz.org), [Cover Art Archive](https://coverartarchive.org), [Discogs](https://www.discogs.com), 인기도는 [ListenBrainz](https://listenbrainz.org), 노래 검색 순위는 iTunes 검색의 공개 데이터예요. 정보가 틀리거나 없으면 그 사이트에서 직접 고칠 수 있어요
+- 앨범·LP 정보는 [MusicBrainz](https://musicbrainz.org), [Cover Art Archive](https://coverartarchive.org), [Discogs](https://www.discogs.com), 인기도는 [ListenBrainz](https://listenbrainz.org), 앨범 재생목록은 [Wikidata](https://www.wikidata.org), 노래 검색 순위는 iTunes 검색의 공개 데이터예요. 정보가 틀리거나 없으면 그 사이트에서 직접 고칠 수 있어요
 
 ---
 

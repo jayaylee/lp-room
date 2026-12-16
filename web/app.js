@@ -69,6 +69,8 @@ for (const al of crate) {
   al.mapped = false;
   al.matchVer = 4;
 }
+// 재생목록 없이 이미 한 번 매칭을 끝낸 앨범도 Wikidata 를 한 번 확인할 수 있게
+for (const al of crate) if (al.kind === 'album' && !al.playlist && !al.wdAt) al.mapped = false;
 const settings = Object.assign({ vol: 80, shuffle: false, repeat: false, apiKey: '', noise: 1, lang: 'en', discogsToken: '' }, LS.get('settings', {}));
 const saveCrate = () => LS.set('crate', crate);
 const saveSettings = () => LS.set('settings', settings);
@@ -1691,23 +1693,49 @@ async function artistNames(al) {
   return al.names;
 }
 
+// Wikidata(위키백과의 공개 데이터)에서 앨범의 YouTube 재생목록 ID(P4300) 찾기 — 키 없음
+//   앨범 항목은 MusicBrainz 릴리스 그룹 ID(P436)로 찾아요. 없으면 일주일 뒤에 다시 확인
+const WD_RETRY = 7 * 24 * 3600 * 1000;
+async function wikidataPlaylist(al) {
+  if (!al.rg || (al.wdAt && Date.now() - al.wdAt < WD_RETRY)) return null;
+  al.wdAt = Date.now();
+  const w = (p) => fetch('https://www.wikidata.org/w/api.php?' + new URLSearchParams({ ...p, format: 'json', origin: '*' }))
+    .then((r) => (r.ok ? r.json() : null));
+  try {
+    const found = await w({ action: 'query', list: 'search', srsearch: `haswbstatement:P436=${al.rg}`, srlimit: '3' });
+    const ids = ((found && found.query && found.query.search) || []).map((x) => x.title).join('|');
+    if (!ids) return null;
+    const ent = await w({ action: 'wbgetentities', ids, props: 'claims' });
+    const pls = Object.values((ent && ent.entities) || {})
+      .flatMap((e) => ((e.claims && e.claims.P4300) || []).map((c) => c.mainsnak && c.mainsnak.datavalue && c.mainsnak.datavalue.value))
+      .filter((x) => typeof x === 'string' && /^[\w-]{10,}$/.test(x));
+    return pls.find((x) => x.startsWith('OLAK5uy_')) || pls[0] || null;
+  } catch { return null; }
+}
+
+// 앨범 재생목록 찾는 순서(앞의 셋은 키도 검색 한도도 안 씀)
+//   MusicBrainz 에 연결된 링크 → 사용자가 붙여넣은 링크 → Wikidata → (키가 있으면) 유튜브 검색
 async function mapAlbum(al) {
-  // MusicBrainz 가 이 앨범에 직접 연결해 둔 재생목록이면 믿을 수 있음
-  // MusicBrainz 가 연결해 둔 재생목록, 또는 사용자가 붙여넣은 유튜브 뮤직 앨범(OLAK5uy_)이면 믿을 수 있음
-  const trusted = !!(al.playlist && (al.plMb || (al.plUser && /^OLAK5uy_/.test(al.playlist))));
   let pl = al.playlist;
+  if (!pl) {
+    const wd = await wikidataPlaylist(al);
+    if (wd) { pl = wd; al.plWd = true; }
+  }
   if (!pl && settings.apiKey) pl = await findPlaylistApi(al);
   if (!pl) return;
+  // 공식 앨범 재생목록(OLAK5uy_)이 MusicBrainz·사용자·Wikidata 에서 왔으면 믿을 수 있음
+  const trusted = al.plMb || ((al.plUser || al.plWd) && /^OLAK5uy_/.test(pl));
   al.playlist = pl;
   let items = null;
   if (settings.apiKey) items = await playlistItemsApi(pl).catch(() => null);
   if (!items || !items.length) items = await playlistViaPlayer(pl);
-  if (!items || !items.length) return;
+  // 비었거나 지워진 재생목록(Wikidata 정보가 낡은 경우 등)은 잊고 다음 방법으로
+  if (!items || !items.length) { if (!al.plMb) { al.playlist = null; al.plWd = false; } return; }
   // 재생목록 영상들이 정말 이 아티스트 것인지(검색으로 찾은 재생목록만) 한 번 더 확인
   if (!trusted) {
     const names = await artistNames(al);
     const own = items.filter((it) => isArtist(it.ch, names)).length;
-    if (own < items.length * 0.6) { al.playlist = null; return; }
+    if (own < items.length * 0.6) { al.playlist = null; al.plWd = false; al.plUser = false; return; }
   }
   matchTracks(al, items, trusted);
 }

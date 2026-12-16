@@ -143,7 +143,7 @@ Saving it re-checks every `Virtual LP` in your crate on Discogs, and turns it in
 
 LP Room plays **only official recordings of the original**. If it isn't sure, it skips the track and tells you.
 
-1. If MusicBrainz links the album's **official YouTube Music playlist** (`OLAK5uy_…`), it's used without a key.
+1. LP Room looks up the album's **official YouTube Music playlist** (`OLAK5uy_…`) automatically, without a key: the link on MusicBrainz, then a link you pasted, then [Wikidata](https://www.wikidata.org) (Wikipedia's open database). Many well-known albums connect right away this way, using no search quota.
 2. Otherwise, with a key, LP Room looks for that official playlist. It's used only if the album title and artist match, and most videos belong to that artist.
 3. Any track still missing is searched individually, and candidates are filtered:
    - **It must be the same artist.** If neither the channel (`Artist - Topic`, the official channel) nor the auto-generated description names the artist, the video is rejected even when the title matches. Alternate spellings and other-language names count.
@@ -180,7 +180,7 @@ LP Room plays **only official recordings of the original**. If it isn't sure, it
 
 - **For personal use only.** For the LP feel, the YouTube player is hidden and only its sound is used. YouTube's embed policy requires a visible player (at least 200×200), so don't run this page as a public website.
 - All audio streams from YouTube; LP Room never stores or downloads it.
-- Album and LP data come from [MusicBrainz](https://musicbrainz.org), the [Cover Art Archive](https://coverartarchive.org) and [Discogs](https://www.discogs.com); popularity from [ListenBrainz](https://listenbrainz.org); song rankings from iTunes search. If something is wrong or missing, you can fix it there.
+- Album and LP data come from [MusicBrainz](https://musicbrainz.org), the [Cover Art Archive](https://coverartarchive.org) and [Discogs](https://www.discogs.com); popularity from [ListenBrainz](https://listenbrainz.org); album playlists from [Wikidata](https://www.wikidata.org); song rankings from iTunes search. If something is wrong or missing, you can fix it there.
 
 ---
 
