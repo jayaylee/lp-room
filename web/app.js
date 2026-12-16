@@ -1448,10 +1448,20 @@ function discogsTitleParts(raw) {
 const sameAlbumTitle = (mine, theirs) => mine.some((a) => theirs.some((b) =>
   titleMatch(a, b) || (normFull(a) && normFull(a) === normFull(b))));
 
+// 마지막 Discogs 검색 기록(실제 LP 를 못 찾았을 때 무엇을 찾아봤는지 보여 주려고)
+let dcTrace = [];
+const dcTraceText = () => (dcTrace.length > 3 ? [dcTrace[0], `…${dcTrace.length - 2}…`, dcTrace[dcTrace.length - 1]] : dcTrace).join(' · ');
 async function discogsLp(al, mbTracks) {
   if (!settings.discogsToken) return null;
   const names = await artistNames(al);
   const titles = albumTitles(al);
+  dcTrace = [];
+  const dcSearch = async (params, label) => {
+    const j = await dc('database/search', params);
+    const rs = j.results || [];
+    dcTrace.push(`${label} → ${rs.length}${rs[0] ? ` (${rs[0].title})` : ''}`);
+    return rs;
+  };
   let hits = [];
   const ok = (r) => sameAlbumTitle(titles, discogsTitleParts(r.title));
   // 아티스트 없이 검색한 결과는 'Artist - Title' 의 아티스트도 맞아야 함
@@ -1462,16 +1472,16 @@ async function discogsLp(al, mbTracks) {
   // 아티스트 이름 × 제목 표기로 차례로 검색(찾으면 멈춤)
   search: for (const name of names.slice(0, 3)) {
     for (const title of titles.slice(0, 3)) {
-      const j = await dc('database/search', { type: 'release', format: 'Vinyl', artist: name, release_title: title, per_page: '25' });
-      hits = (j.results || []).filter(ok);
+      const rs = await dcSearch({ type: 'release', format: 'Vinyl', artist: name, release_title: title, per_page: '25' }, `${name} / ${title}`);
+      hits = rs.filter(ok);
       if (hits.length) break search;
     }
   }
   if (!hits.length) {
     search2: for (const name of names.slice(0, 2)) {
       for (const title of titles.slice(0, 3)) {
-        const j = await dc('database/search', { type: 'release', format: 'Vinyl', q: `${name} ${title}`, per_page: '25' });
-        hits = (j.results || []).filter((r) => ok(r) && okArtist(r));
+        const rs = await dcSearch({ type: 'release', format: 'Vinyl', q: `${name} ${title}`, per_page: '25' }, `"${name} ${title}"`);
+        hits = rs.filter((r) => ok(r) && okArtist(r));
         if (hits.length) break search2;
       }
     }
@@ -1481,12 +1491,13 @@ async function discogsLp(al, mbTracks) {
   hits.sort((a, b) => ((b.community && b.community.have) || 0) - ((a.community && a.community.have) || 0)
     || (b.cover_image ? 1 : 0) - (a.cover_image ? 1 : 0));
   const rel = await dc(`releases/${hits[0].id}`);
+  dcTrace.push(`release ${hits[0].id}: ${rel.title || ''}`);
   const fmtV = (rel.formats || []).find((f) => /vinyl/i.test(f.name || ''));
-  if (!fmtV) return null;
+  if (!fmtV) { dcTrace.push('not vinyl'); return null; }
 
   // 트랙: A1·B2 같은 실제 면 표기
   const raw = (rel.tracklist || []).filter((x) => (x.type_ || 'track') === 'track' && x.position);
-  if (!raw.length) return null;
+  if (!raw.length) { dcTrace.push('no tracklist'); return null; }
   const tracks = raw.map((x) => ({ pos: String(x.position).trim().toUpperCase(), title: x.title, len: msFromDur(x.duration) }));
   // 길이·제목은 MusicBrainz 쪽(원래 언어 표기)을 우선, Discogs 제목은 다른 표기로 같이 저장
   const sameCount = mbTracks.length === tracks.length;
@@ -2274,6 +2285,7 @@ function playlistArtist(items, artists, author) {
 }
 const pastingLists = new Set();
 async function addAlbumFromPlaylist(list) {
+  dcTrace = [];
   if (pastingLists.has(list)) return;
   pastingLists.add(list);
   try {
@@ -2352,9 +2364,13 @@ async function addAlbumFromPlaylist(list) {
       saveCrate();
       renderCrate();
       if (!curAlbum()) selectAlbum(set[0].key, { play: false });
-      toast(set.length > 1
+      const why = settings.discogsToken
+        ? ` · ${t('noLpOnDiscogs')}${dcTrace.length ? ` [${dcTraceText()}]` : ''}`
+        : ` · ${t('noDiscogsToken')}`;
+      console.info('[LP Room] Discogs lookup:', dcTrace.length ? dcTrace : '(not run)', { token: !!settings.discogsToken, album: title });
+      toast((set.length > 1
         ? t('plAddedSet', { a: title || set[0].title, v: set.length, total: items.length })
-        : t('plAdded', { a: dAlbum(set[0]), n: items.length, total: items.length, real: false }));
+        : t('plAdded', { a: dAlbum(set[0]), n: items.length, total: items.length, real: false })) + why, 12000);
       return;
     }
     if (added) crate.unshift(al);
@@ -2365,10 +2381,13 @@ async function addAlbumFromPlaylist(list) {
     const all = al.sides.flatMap((sd) => sd.tracks);
     const n = all.filter((x) => x.vid).length;
     // 가상 LP 로 남았으면 이유를 알려 주기(Discogs 토큰이 없거나, Discogs 에도 LP 가 없음)
-    const why = al.real || !al.rg ? '' : ' · ' + (settings.discogsToken ? t('noLpOnDiscogs') : t('noDiscogsToken'));
+    const why = al.real ? '' : ' · ' + (settings.discogsToken
+      ? t('noLpOnDiscogs') + (dcTrace.length ? ` [${dcTraceText()}]` : ` [${t('dcNotTried')}]`)
+      : t('noDiscogsToken'));
+    if (!al.real) console.info('[LP Room] Discogs lookup:', dcTrace.length ? dcTrace : '(not run)', { token: !!settings.discogsToken, album: al.title });
     toast((added
       ? t('plAdded', { a: dAlbum(al), n, total: all.length, real: al.real })
-      : t('linked', { n, total: all.length })) + why, why ? 7000 : undefined);
+      : t('linked', { n, total: all.length })) + why, why ? 12000 : undefined);
     localizeAndRender(al);
   } catch (e) {
     toast(e instanceof ApiError ? e.message : t('plUnreadable'));
