@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "LP Turntable for YouTube",
+  "version": "1.0.0",
+  "description": "유튜브·유튜브 뮤직에서 음악이 재생되면 LP 턴테이블 위에 판을 올리고 돌려 보여줍니다.",
+  "permissions": ["storage"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "LP 턴테이블 보이기 / 숨기기",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://music.youtube.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

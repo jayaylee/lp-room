@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LP Room</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23111'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%23333' stroke-width='2'/%3E%3Ccircle cx='32' cy='32' r='11' fill='%23e2483a'/%3E%3Ccircle cx='32' cy='32' r='2.5' fill='%23111'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="ambient" aria-hidden="true"></div>
+
+<header class="top">
+  <div class="brand">
+    <span class="brand-disc" aria-hidden="true"></span>
+    <span class="brand-name">LP Room</span>
+  </div>
+  <p class="brand-sub" data-i18n="brandSub">Pick a record from the crate and put it on the turntable</p>
+  <button class="lang-btn" id="langBtn" type="button" data-i18n="langBtn" data-i18n-title="langTitle">한국어</button>
+</header>
+
+<main class="layout">
+  <!-- 턴테이블 무대 -->
+  <section class="stage" aria-label="Turntable" data-i18n-aria="turntable">
+    <div class="tt-frame">
+      <div class="tt" id="tt">
+        <!-- 본체 옆면 + 인슐레이터 다리 -->
+        <div class="plinth-side"><i class="foot fl"></i><i class="foot fr"></i></div>
+
+        <!-- 본체 윗면 (다크 에보니 우드) -->
+        <div class="plinth">
+          <i class="hinge hl"></i><i class="hinge hr"></i>
+
+          <!-- 다이캐스트 플래터: 새틴 스커트 + 폴리싱 림 + 고무 매트 -->
+          <div class="skirt"></div>
+          <div class="rim"></div>
+          <div class="platter"><div class="mat"></div></div>
+
+          <div class="disc away" id="disc">
+            <div class="rotor">
+              <div class="label"><img alt=""><div class="label-fallback">♪</div></div>
+            </div>
+            <div class="sheen"></div>
+          </div>
+          <div class="spindle"></div>
+
+          <!-- 톤암 베이스 (고정 부품) -->
+          <svg class="arm-base" viewBox="-50 -50 130 230" width="130" height="230" aria-hidden="true">
+            <defs>
+              <radialGradient id="gBase" cx="40%" cy="35%" r="75%">
+                <stop offset="0" stop-color="#f1f2f3"/><stop offset=".6" stop-color="#d9dbdd"/><stop offset="1" stop-color="#b9bcbf"/>
+              </radialGradient>
+              <linearGradient id="gMetal" x1="0" x2="1">
+                <stop offset="0" stop-color="#7c7f83"/><stop offset=".35" stop-color="#eef0f1"/>
+                <stop offset=".6" stop-color="#c2c5c8"/><stop offset="1" stop-color="#75787c"/>
+              </linearGradient>
+              <radialGradient id="gCol" cx="40%" cy="35%" r="70%">
+                <stop offset="0" stop-color="#e6e8ea"/><stop offset="1" stop-color="#8e9195"/>
+              </radialGradient>
+            </defs>
+            <!-- 베이스 원판 -->
+            <circle r="38" fill="url(#gBase)" stroke="#8f9296" stroke-width=".8"/>
+            <circle r="33" fill="none" stroke="rgba(0,0,0,.12)" stroke-width=".6"/>
+            <path d="M -27 -19 A 33 33 0 0 1 -6 -32.5" fill="none" stroke="#2b2b2c" stroke-width="2.4" stroke-linecap="round"/>
+            <!-- 안티스케이팅 로드와 추 -->
+            <line x1="22" y1="9" x2="66" y2="5" stroke="url(#gMetal)" stroke-width="3" stroke-linecap="round"/>
+            <rect x="58" y="-1" width="8" height="12" rx="1.5" fill="url(#gMetal)"/>
+            <!-- 암 레스트 -->
+            <rect x="-2" y="143" width="22" height="7" rx="2" fill="url(#gMetal)"/>
+            <circle cx="16" cy="146.5" r="4.5" fill="url(#gCol)"/>
+            <!-- 큐 레버 -->
+            <g class="lever">
+              <rect x="22" y="112" width="5" height="12" rx="1.5" fill="#6f7276"/>
+              <line x1="24.5" y1="118" x2="48" y2="108" stroke="url(#gMetal)" stroke-width="3.4" stroke-linecap="round"/>
+              <circle cx="48" cy="108" r="3.4" fill="url(#gCol)"/>
+            </g>
+            <!-- 높이 조절 칼럼 -->
+            <circle r="15" fill="url(#gCol)" stroke="#7c7f83" stroke-width=".6"/>
+            <circle r="10.5" fill="none" stroke="rgba(0,0,0,.18)" stroke-width=".8"/>
+          </svg>
+
+          <!-- S자 톤암 (회전) -->
+          <div class="arm" id="arm" title="Tonearm — click to play / pause" data-i18n-title="armTitle">
+            <svg viewBox="-40 -90 90 350" width="90" height="350" aria-hidden="true">
+              <defs>
+                <linearGradient id="gCw" x1="0" x2="1">
+                  <stop offset="0" stop-color="#6d7074"/><stop offset=".38" stop-color="#f3f4f5"/>
+                  <stop offset=".62" stop-color="#b9bcc0"/><stop offset="1" stop-color="#65686c"/>
+                </linearGradient>
+                <linearGradient id="gShell" x1="0" x2="1">
+                  <stop offset="0" stop-color="#9da0a4"/><stop offset=".45" stop-color="#f4f5f6"/><stop offset="1" stop-color="#aeb1b5"/>
+                </linearGradient>
+              </defs>
+              <!-- 카운터웨이트 -->
+              <rect x="-14" y="-80" width="28" height="40" rx="4" fill="url(#gCw)"/>
+              <path d="M-14 -70h28M-14 -63h28M-14 -56h28" stroke="rgba(0,0,0,.22)" stroke-width=".8"/>
+              <rect x="-4.5" y="-42" width="9" height="30" fill="url(#gCw)"/>
+              <!-- 짐벌 하우징 -->
+              <rect x="-11" y="-14" width="22" height="42" rx="3" fill="url(#gCw)"/>
+              <circle r="4.5" fill="#55585c"/>
+              <!-- S자 암 파이프 -->
+              <path class="tube-shadow" d="M0 26 C 0 110, 2 135, 13 172 C 19 192, 17 203, 12 209"/>
+              <path class="tube" d="M0 26 C 0 110, 2 135, 13 172 C 19 192, 17 203, 12 209"/>
+              <path class="tube-hi" d="M0 26 C 0 110, 2 135, 13 172 C 19 192, 17 203, 12 209"/>
+              <!-- 헤드셸 (바늘 끝 0,244 기준으로 안쪽으로 22° 꺾임) -->
+              <g transform="rotate(22 0 244)">
+                <rect x="-5" y="203" width="10" height="11" rx="2" fill="url(#gCw)"/>
+                <path d="M9 219 L27 214 Q29 216 27.5 218.5 L9 227 Z" fill="url(#gShell)" stroke="#8a8d91" stroke-width=".5"/>
+                <rect x="-10" y="212" width="20" height="40" rx="2.5" fill="url(#gShell)" stroke="#8a8d91" stroke-width=".6"/>
+                <rect x="-6" y="222" width="3" height="11" rx="1.5" fill="#55585c"/>
+                <rect x="3" y="222" width="3" height="11" rx="1.5" fill="#55585c"/>
+                <rect x="-8" y="246" width="16" height="5" rx="1" fill="#1e1e1f"/>
+              </g>
+            </svg>
+          </div>
+
+          <!-- 앞쪽 버튼 -->
+          <button class="knob start" id="power" aria-label="Play / Pause" data-i18n-aria="playPause"><span class="knob-text">START<br>STOP</span></button>
+          <div class="knob speed" aria-hidden="true">
+            <span class="knob-text">SPEED</span>
+            <i class="led l33"></i><b class="n33">33</b>
+            <i class="led l45"></i><b class="n45">45</b>
+          </div>
+        </div>
+      </div>
+      <div class="needle-tip" id="needleTip" hidden></div>
+    </div>
+
+    <div class="now">
+      <div class="now-title" id="nowTitle">The turntable is empty</div>
+      <div class="now-artist" id="nowArtist">Pick an LP from your crate</div>
+    </div>
+
+    <div class="transport">
+      <div class="seek">
+        <span class="time" id="tCur">0:00</span>
+        <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Playback position" data-i18n-aria="seek">
+        <span class="time" id="tDur">0:00</span>
+      </div>
+      <div class="buttons">
+        <button class="tbtn" id="shuffle" aria-label="Shuffle LPs" title="Shuffle LPs" data-i18n-aria="shuffle" data-i18n-title="shuffle">
+          <svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+        </button>
+        <button class="tbtn" id="prev" aria-label="Previous track" title="Previous track" data-i18n-aria="prev" data-i18n-title="prev">
+          <svg viewBox="0 0 24 24"><path d="M19 20 9 12l10-8v16zM5 19V5"/></svg>
+        </button>
+        <button class="tbtn play" id="play" aria-label="Play" title="Play / Pause (Space)" data-i18n-title="playPauseKey">
+          <svg class="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>
+          <svg class="i-pause" viewBox="0 0 24 24"><path d="M7 4h4v16H7zM14 4h4v16h-4z"/></svg>
+        </button>
+        <button class="tbtn" id="next" aria-label="Next track" title="Next track" data-i18n-aria="next" data-i18n-title="next">
+          <svg viewBox="0 0 24 24"><path d="m5 4 10 8-10 8V4zM19 5v14"/></svg>
+        </button>
+        <button class="tbtn" id="repeat" aria-label="Repeat one" title="Repeat one" data-i18n-aria="repeat" data-i18n-title="repeat">
+          <svg viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></svg>
+        </button>
+      </div>
+      <div class="volume">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+        <input type="range" id="vol" min="0" max="100" value="80" aria-label="Volume" data-i18n-aria="volume">
+        <button class="noise-btn" id="noise" type="button" title="Vinyl crackle — click to change" data-i18n-title="noiseTitle">
+          <span class="noise-bars" aria-hidden="true"><i></i><i></i></span>
+          <span data-i18n="noiseWord">Crackle</span> <b id="noiseLabel">Subtle</b>
+        </button>
+      </div>
+    </div>
+
+    <!-- 지금 올라간 LP 의 면별 트랙 -->
+    <div class="tracks" id="tracks" hidden>
+      <div class="tracks-head">
+        <img class="tracks-cover" id="tracksCover" alt="">
+        <div class="tracks-meta">
+          <div class="tracks-title" id="tracksTitle"></div>
+          <div class="tracks-sub" id="tracksSub"></div>
+        </div>
+        <div class="side-tabs" id="sideTabs" role="tablist" aria-label="LP sides" data-i18n-aria="lpSides"></div>
+      </div>
+      <ol class="track-list" id="trackList"></ol>
+    </div>
+  </section>
+
+  <!-- 오른쪽: 지금 듣는 LP 재킷 + 레코드장 -->
+  <aside class="side">
+    <div class="np" id="np">
+      <div class="np-jacket" id="npJacket">
+        <img id="npCover" alt="" referrerpolicy="no-referrer">
+        <div class="np-empty" data-i18n-html="npEmpty">Put a record on the turntable<br>and its jacket will stand here</div>
+      </div>
+      <div class="np-ledge" aria-hidden="true"></div>
+      <div class="np-meta">
+        <div class="np-label">NOW PLAYING</div>
+        <div class="np-title" id="npTitle"> </div>
+        <div class="np-sub" id="npSub"> </div>
+        <a class="np-link" id="srcLink" href="https://www.youtube.com/" target="_blank" rel="noopener" data-i18n="srcLink">Audio · YouTube ↗</a>
+      </div>
+    </div>
+
+    <div class="crate">
+      <div class="crate-head">
+        <h2><span data-i18n="crate">Crate</span> <span class="count" id="count"></span></h2>
+        <button class="icon-btn" id="keyBtn" type="button" title="API keys (optional)" aria-label="API keys (optional)" data-i18n-title="keyBtn" data-i18n-aria="keyBtn" aria-expanded="false">
+          <svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m10.85 12.15 8.65-8.65M18 5l2 2M15 8l2 2"/></svg>
+        </button>
+      </div>
+
+      <div class="keybox" id="keyBox" hidden>
+        <p class="keybox-msg" id="keyMsg">YouTube Data API key (optional)</p>
+        <div class="keyrow">
+          <input id="keyInput" type="password" placeholder="Paste API key" autocomplete="off" spellcheck="false" aria-label="YouTube Data API key" data-i18n-aria="keyLabel">
+          <button id="keySave" type="button" data-i18n="save">Save</button>
+        </div>
+        <div class="keymeta">
+          <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener" data-i18n="makeKey">Create a key ↗</a>
+          <span data-i18n="quotaNote">1 search = 100 · 10,000 free per day</span>
+          <button id="keyDel" type="button" class="linkish" data-i18n="keyDel">Delete key</button>
+        </div>
+        <div class="keysep"></div>
+        <p class="keybox-msg" id="dcMsg" data-i18n="dcIntro">Discogs token (optional) — finds LP releases that MusicBrainz doesn’t have.</p>
+        <div class="keyrow">
+          <input id="dcInput" type="password" placeholder="Paste Discogs token" autocomplete="off" spellcheck="false" aria-label="Discogs token" data-i18n-aria="dcLabel">
+          <button id="dcSave" type="button" data-i18n="save">Save</button>
+        </div>
+        <div class="keymeta">
+          <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener" data-i18n="dcMake">Create a token ↗</a>
+          <span data-i18n="dcNote">Free · Settings → Developers → Generate token</span>
+          <button id="dcDel" type="button" class="linkish" data-i18n="dcDel">Delete token</button>
+        </div>
+      </div>
+
+      <form class="add" id="addForm" autocomplete="off">
+        <div class="add-field">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input id="addInput" type="text" placeholder="Search albums &amp; artists, or paste a YouTube link" aria-label="Search albums or artists, or paste a YouTube link" data-i18n-ph="addPh" data-i18n-aria="addAria">
+        </div>
+        <button type="submit" id="addBtn">Search</button>
+      </form>
+
+      <div class="results-head" id="resultsHead" hidden>
+        <span id="resultsLabel"></span>
+        <button id="resultsClose" type="button" class="linkish" data-i18n="backToCrate">← Crate</button>
+      </div>
+      <div class="sleeves" id="results" hidden></div>
+      <div class="sleeves" id="sleeves"></div>
+    </div>
+  </aside>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<!-- 소리를 내는 유튜브 플레이어(화면에는 보이지 않게) -->
+<div class="yt-audio" aria-hidden="true"><div id="ytPlayer"></div></div>
+
+<script src="i18n.js"></script>
+<script src="vinyl-fx.js"></script>
+<script src="app.js"></script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>LP 턴테이블 미리보기</title>
+<style>
+  body { margin: 0; min-height: 100vh; background: #0f0f10; color: #eee;
+    font-family: -apple-system, "Apple SD Gothic Neo", system-ui, sans-serif; }
+  main { max-width: 560px; padding: 48px 32px; }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  p { color: #aaa; line-height: 1.6; font-size: 14px; }
+  .bar { display: flex; gap: 10px; align-items: center; margin-top: 24px;
+    background: #1c1c1e; padding: 12px 14px; border-radius: 12px; }
+  .bar img { width: 48px; height: 48px; border-radius: 6px; }
+  .bar .meta { flex: 1; min-width: 0; }
+  .bar .t { font-weight: 600; font-size: 14px; }
+  .bar .a { color: #999; font-size: 12px; }
+  button { background: #2c2c2e; color: #fff; border: 0; border-radius: 8px;
+    padding: 8px 12px; font-size: 15px; cursor: pointer; }
+  button:hover { background: #3a3a3c; }
+</style>
+</head>
+<body>
+<main>
+  <h1>LP 턴테이블 미리보기</h1>
+  <p>유튜브 뮤직처럼 동작하는 가짜 플레이어입니다. 재생·일시정지·다음 곡을 눌러서
+     LP를 올리고, 바늘을 내리고, 판을 바꾸는 애니메이션을 확인해 보세요.
+     턴테이블은 드래그로 옮길 수 있고, 왼쪽 아래 은색 버튼으로도 재생/정지할 수 있어요.</p>
+  <div class="bar">
+    <img id="thumb" alt="">
+    <div class="meta"><div class="t" id="t"></div><div class="a" id="a"></div></div>
+    <button id="prev" title="이전 곡">⏮</button>
+    <button id="play" title="재생 / 일시정지">▶</button>
+    <button id="next" title="다음 곡">⏭</button>
+  </div>
+  <audio id="player" src="sample.wav" loop preload="auto"></audio>
+</main>
+
+<script>
+  const tracks = [
+    { title: 'Midnight Groove', artist: 'The Vinyl Cats', c1: '#f7b733', c2: '#fc4a1a' },
+    { title: '서울의 밤 (Seoul Nights) — 아주 긴 제목이 흘러가는지 확인하는 트랙', artist: 'Analog Dreams', c1: '#43cea2', c2: '#185a9d' },
+    { title: 'Blue Monday Morning', artist: 'Jazz Coffee Trio', c1: '#a18cd1', c2: '#3b2667' },
+  ];
+  function art(t) {
+    const c = document.createElement('canvas'); c.width = c.height = 300;
+    const g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 300, 300);
+    gr.addColorStop(0, t.c1); gr.addColorStop(1, t.c2);
+    g.fillStyle = gr; g.fillRect(0, 0, 300, 300);
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.font = 'bold 120px sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(t.title[0], 150, 160);
+    return c.toDataURL('image/png');
+  }
+  tracks.forEach(t => t.art = art(t));
+
+  const player = document.getElementById('player');
+  const playBtn = document.getElementById('play');
+  let i = 0;
+  function load(idx) {
+    i = (idx + tracks.length) % tracks.length;
+    const t = tracks[i];
+    document.getElementById('t').textContent = t.title;
+    document.getElementById('a').textContent = t.artist;
+    document.getElementById('thumb').src = t.art;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: t.title, artist: t.artist, artwork: [{ src: t.art, sizes: '300x300', type: 'image/png' }],
+    });
+  }
+  playBtn.onclick = () => player.paused ? player.play() : player.pause();
+  player.onplay = () => playBtn.textContent = '⏸';
+  player.onpause = () => playBtn.textContent = '▶';
+  document.getElementById('next').onclick = () => { load(i + 1); player.currentTime = 0; };
+  document.getElementById('prev').onclick = () => { load(i - 1); player.currentTime = 0; };
+  load(0);
+</script>
+<!-- 확장 프로그램의 콘텐츠 스크립트를 그대로 불러옵니다 -->
+<script src="../content.js"></script>
+</body>
+</html>
