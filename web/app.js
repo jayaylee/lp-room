@@ -2706,7 +2706,8 @@ const noiseKnob = $('#noise');
 const noiseText = (a) => (a <= 0 ? t('noiseOff') : `${Math.round(a * 100)}%`);
 function syncNoiseBtn() {
   const a = settings.noise;
-  noiseKnob.style.setProperty('--a', String(a));
+  $('#noiseFill').style.strokeDasharray = `${a * 100} 100`;
+  $('#noiseHand').style.transform = `rotate(${-135 + a * 270}deg)`;
   noiseKnob.classList.toggle('off', a <= 0);
   noiseKnob.setAttribute('aria-valuenow', String(Math.round(a * 100)));
   noiseKnob.setAttribute('aria-valuetext', noiseText(a));
