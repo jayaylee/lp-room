@@ -1454,6 +1454,11 @@ async function discogsLp(al, mbTracks) {
   const titles = albumTitles(al);
   let hits = [];
   const ok = (r) => sameAlbumTitle(titles, discogsTitleParts(r.title));
+  // 아티스트 없이 검색한 결과는 'Artist - Title' 의 아티스트도 맞아야 함
+  const okArtist = (r) => {
+    const who = String(r.title || '').split(' - ')[0].replace(/\s*\(\d+\)$/, '').replace(/\*$/, '');
+    return names.some((n) => isArtist(who, [n]) || isArtist(n, [who]));
+  };
   // 아티스트 이름 × 제목 표기로 차례로 검색(찾으면 멈춤)
   search: for (const name of names.slice(0, 3)) {
     for (const title of titles.slice(0, 3)) {
@@ -1463,10 +1468,12 @@ async function discogsLp(al, mbTracks) {
     }
   }
   if (!hits.length) {
-    for (const title of titles.slice(0, 2)) {
-      const j = await dc('database/search', { type: 'release', format: 'Vinyl', q: `${names[names.length > 1 ? 1 : 0]} ${title}`, per_page: '25' });
-      hits = (j.results || []).filter(ok);
-      if (hits.length) break;
+    search2: for (const name of names.slice(0, 2)) {
+      for (const title of titles.slice(0, 3)) {
+        const j = await dc('database/search', { type: 'release', format: 'Vinyl', q: `${name} ${title}`, per_page: '25' });
+        hits = (j.results || []).filter((r) => ok(r) && okArtist(r));
+        if (hits.length) break search2;
+      }
     }
   }
   if (!hits.length) return null;
@@ -1522,7 +1529,11 @@ async function discogsLp(al, mbTracks) {
   const labels = assignLabels(mediums, sides);
   labels.forEach((L, i) => { if (L) { const m = mediums.find((x) => x.src === L.src); L.zoom = m ? m.zoom : 1.15; } });
   const colorText = ['vinyl', fmtV.text || '', ...(fmtV.descriptions || [])].join(' ');
-  return { sides, cover, labels, vinyl: vinylFrom(colorText), discs: Math.max(discs, ...sides.map((x) => x.disc)), discogs: rel.id };
+  const artist = (rel.artists || []).map((a) => (a.anv || a.name || '').replace(/\s*\(\d+\)$/, '') + (a.join ? ` ${a.join} ` : '')).join('').replace(/\s+,/g, ',').trim();
+  return {
+    sides, cover, labels, vinyl: vinylFrom(colorText), discs: Math.max(discs, ...sides.map((x) => x.disc)), discogs: rel.id,
+    title: rel.title || '', artist, year: rel.year ? String(rel.year) : '',
+  };
 }
 
 async function resolveAlbum(item) {
@@ -2168,22 +2179,28 @@ function titleVariants(title) {
 }
 // 채널 이름(예: 'Jannabi')으로 MusicBrainz 아티스트 찾기 — 별칭(잔나비 ↔ JANNABI)까지 검색돼요
 async function mbArtistFor(name) {
-  try {
-    const j = await mb('artist', { query: `artist:${luceneQ(name)} OR alias:${luceneQ(name)}`, limit: '5' });
-    const hit = (j.artists || []).find((a) => a.score >= 90 && (isArtist(a.name, [name])
-      || (a.aliases || []).some((x) => isArtist(x.name, [name])) || isArtist(a['sort-name'] || '', [name])));
-    return hit ? { id: hit.id, name: hit.name } : null;
-  } catch { return null; }
+  const j = await mb('artist', { query: `artist:${luceneQ(name)} OR alias:${luceneQ(name)}`, limit: '5' });
+  const hit = (j.artists || []).find((a) => a.score >= 90 && (isArtist(a.name, [name])
+    || (a.aliases || []).some((x) => isArtist(x.name, [name])) || isArtist(a['sort-name'] || '', [name])));
+  return hit ? { id: hit.id, name: hit.name, aliases: (hit.aliases || []).map((x) => x.name).slice(0, 6) } : null;
 }
+//   찾으면 앨범 정보, 못 찾으면 { miss, names(알아낸 아티스트 이름들), busy(MusicBrainz 가 계속 거절) }
 async function findAlbumForPlaylist(title, artists, n) {
-  if (!title) return null;
+  const learned = new Set(artists.slice(0, 1));
+  let errors = 0, tries = 0;
+  const miss = () => ({ miss: true, names: [...learned], busy: tries > 0 && errors === tries });
+  if (!title) return miss();
   const titles = titleVariants(title);
   for (const artist of artists.slice(0, 2)) {
-    const a = await mbArtistFor(artist);
+    tries++;
+    let a = null;
+    try { a = await mbArtistFor(artist); } catch { errors++; continue; }
+    if (a) { learned.add(a.name); a.aliases.forEach((x) => learned.add(x)); }
     const by = a ? `arid:${a.id}` : `artist:${luceneQ(artist)}`;
     const q = titles.map((x) => `release:${luceneQ(x)}`).join(' OR ');
     let j;
-    try { j = await mb('release', { query: `(${q}) AND ${by}`, limit: '25' }); } catch { continue; }
+    tries++;
+    try { j = await mb('release', { query: `(${q}) AND ${by}`, limit: '25' }); } catch { errors++; continue; }
     const rels = (j.releases || []).filter((r) => r.score >= 70 && r['release-group']
       && titles.some((x) => titleMatch(x, r.title) || titleMatch(x, r['release-group'].title || ''))
       && (a ? (r['artist-credit'] || []).some((c) => c.artist && c.artist.id === a.id) : isArtist(creditName(r['artist-credit']), [artist])));
@@ -2199,7 +2216,24 @@ async function findAlbumForPlaylist(title, artists, n) {
       year: String(r.date || '').slice(0, 4), type: g['primary-type'] || '',
     };
   }
-  return null;
+  return miss();
+}
+// MusicBrainz 에 앨범이 없을 때: Discogs 에서 바로 실제 LP 찾기(토큰이 있을 때)
+async function discogsAlbumForPlaylist(title, names, items) {
+  const stub = { title, artist: names[0] || '', names, altTitles: titleVariants(title), sides: [] };
+  const d = await discogsLp(stub, []);
+  if (!d) return null;
+  const key = 'dc:' + d.discogs;
+  const have = findAlbum(key);
+  if (have) return { al: have, added: false };
+  return {
+    added: true,
+    al: {
+      key, kind: 'album', title: d.title || title, artist: d.artist || stub.artist, year: d.year || '', type: 'Album', matchVer: 4,
+      cover: d.cover, vinyl: d.vinyl, real: true, src: 'discogs', discs: d.discs, labels: d.labels, sides: d.sides,
+      names: names.slice(0, 8), mapped: false, locVer: LOC_VER,
+    },
+  };
 }
 // 앨범이 아닌 재생목록(모음집 등)은 실제 박스 세트처럼: 한 세트에 LP 최대 4장(8면, 약 3시간),
 //   그보다 길면 Vol. 1, Vol. 2… 로 나눠 담아요
@@ -2257,8 +2291,20 @@ async function addAlbumFromPlaylist(list) {
     // 이미 담아 둔 앨범이면 그 앨범에, 아니면 MusicBrainz 에서 찾아 새로 담기
     let al = crate.find((a) => a.playlist === list && !made.includes(a)) || null;
     let added = false;
+    let names = artists;
     if (!al) {
-      const found = await findAlbumForPlaylist(title, artists, items.length);
+      let found = await findAlbumForPlaylist(title, artists, items.length);
+      if (found && found.miss) {
+        names = [...new Set([...found.names, ...artists])];
+        // MusicBrainz 가 계속 거절했으면 재생목록 LP 로 굳히지 말고 다시 시도하게
+        if (found.busy) { toast(t('mbBusy'), 6000); return; }
+        found = null;
+        if (settings.discogsToken) {
+          toast(t('plDiscogs'));
+          const d = await discogsAlbumForPlaylist(title, names, items).catch((e) => { if (e instanceof ApiError) toast(e.message); return null; });
+          if (d) { al = d.al; added = d.added; }
+        }
+      }
       if (found) {
         al = findAlbum('mb:' + found.rg);
         if (!al) {
