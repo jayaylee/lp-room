@@ -1433,22 +1433,41 @@ const msFromDur = (d) => {
 };
 
 // Discogs 에서 이 앨범의 바이닐 발매반 찾기 → { sides, cover, labels, vinyl, discs, discogs }
+// 앨범 제목의 여러 표기: 원래 제목, 한국어·영어 제목, 유튜브 뮤직 제목('LEGEND(전설)' → LEGEND, 전설)
+function albumTitles(al) {
+  const xs = [al.title, al.loc && al.loc.ko, al.loc && al.loc.en, ...(al.altTitles || [])];
+  return [...new Set(xs.filter(Boolean).flatMap((x) => titleVariants(x)))];
+}
+// Discogs 제목 'Jannabi (2) - 전설 = Legend' → ['전설 = Legend', '전설', 'Legend']
+function discogsTitleParts(raw) {
+  const parts = String(raw || '').split(' - ');
+  const t = (parts.slice(1).join(' - ') || parts[0]).trim();
+  return [...new Set([t, ...t.split(/\s+[=\/]\s+/), ...titleVariants(t)].map((x) => x.trim()).filter(Boolean))];
+}
+// 제목이 같은지: 짧은 제목(전설)도 표기 하나가 정확히 같으면 같다고 봐요
+const sameAlbumTitle = (mine, theirs) => mine.some((a) => theirs.some((b) =>
+  titleMatch(a, b) || (normFull(a) && normFull(a) === normFull(b))));
+
 async function discogsLp(al, mbTracks) {
   if (!settings.discogsToken) return null;
   const names = await artistNames(al);
+  const titles = albumTitles(al);
   let hits = [];
-  const ok = (r) => {
-    const parts = String(r.title || '').split(' - ');
-    return titleMatch(al.title, parts.slice(1).join(' - ') || parts[0]);
-  };
-  for (const name of names.slice(0, 3)) {
-    const j = await dc('database/search', { type: 'release', format: 'Vinyl', artist: name, release_title: al.title, per_page: '25' });
-    hits = (j.results || []).filter(ok);
-    if (hits.length) break;
+  const ok = (r) => sameAlbumTitle(titles, discogsTitleParts(r.title));
+  // 아티스트 이름 × 제목 표기로 차례로 검색(찾으면 멈춤)
+  search: for (const name of names.slice(0, 3)) {
+    for (const title of titles.slice(0, 3)) {
+      const j = await dc('database/search', { type: 'release', format: 'Vinyl', artist: name, release_title: title, per_page: '25' });
+      hits = (j.results || []).filter(ok);
+      if (hits.length) break search;
+    }
   }
   if (!hits.length) {
-    const j = await dc('database/search', { type: 'release', format: 'Vinyl', q: `${names[names.length > 1 ? 1 : 0]} ${al.title}`, per_page: '25' });
-    hits = (j.results || []).filter(ok);
+    for (const title of titles.slice(0, 2)) {
+      const j = await dc('database/search', { type: 'release', format: 'Vinyl', q: `${names[names.length > 1 ? 1 : 0]} ${title}`, per_page: '25' });
+      hits = (j.results || []).filter(ok);
+      if (hits.length) break;
+    }
   }
   if (!hits.length) return null;
   // 가장 많이 소장된(=대표) 발매반, 같으면 커버 이미지 있는 것
@@ -1558,7 +1577,7 @@ async function resolveAlbum(item) {
   const discs = Math.max(...sides.map((s) => s.disc));
   const al = {
     key: 'mb:' + item.rg, kind: 'album', rg: item.rg, release: chosen.id, matchVer: 4,
-    title: item.title, artist: item.artist, arid: item.arid, year: item.year, type: item.type,
+    title: item.title, artist: item.artist, arid: item.arid, year: item.year, type: item.type, altTitles: item.altTitles || [],
     cover, vinyl: real ? vinylFrom(chosen.disambiguation || '') : { color: '#0e0e0e' },
     real, src: real ? 'musicbrainz' : 'virtual', discs, labels, sides, playlist, plMb: !!playlist, mapped: false,
   };
@@ -1581,23 +1600,30 @@ async function upgradeVirtualLps() {
   let up = 0;
   for (const al of targets) {
     try {
-      const full = await mb(`release/${al.release}`, { inc: 'recordings' });
-      const mbTracks = (full.media || []).flatMap((m) => (m.tracks || []).map((x) => ({ title: x.title || '', len: x.length || 0 })));
-      const d = await discogsLp(al, mbTracks);
-      if (!d) continue;
-      const onDeck = al.key === cur.key;
-      const wasPlaying = onDeck && desired.playing;
-      if (onDeck) { desired.key = null; desired.playing = false; await reconcile(); while (busy) await sleep(100); }
-      Object.assign(al, d, { real: true, src: 'discogs', cover: d.cover || al.cover, mapped: false, labelColor: null });
-      saveCrate();
-      renderCrate();
-      up++;
-      if (onDeck) selectAlbum(al.key, { play: wasPlaying });
+      if (await upgradeToDiscogs(al)) up++;
     } catch (e) {
       if (e instanceof ApiError) { toast(e.message); return; }
     }
   }
   toast(up ? t('discogsUpgraded', { n: up }) : t('discogsNone'));
+}
+
+// 가상 LP 한 장을 Discogs 의 실제 LP 정보로 바꾸기 → 바꿨으면 true
+async function upgradeToDiscogs(al) {
+  const full = await mb(`release/${al.release}`, { inc: 'recordings' });
+  const mbTracks = (full.media || []).flatMap((m) => (m.tracks || []).map((x) => ({ title: x.title || '', len: x.length || 0 })));
+  const d = await discogsLp(al, mbTracks);
+  if (!d) return false;
+  const onDeck = al.key === cur.key;
+  const wasPlaying = onDeck && desired.playing;
+  if (onDeck) { desired.key = null; desired.playing = false; await reconcile(); while (busy) await sleep(100); }
+  Object.assign(al, d, { real: true, src: 'discogs', cover: d.cover || al.cover, mapped: false, labelColor: null });
+  // 면이 바뀌었으니 곡 연결은 다시
+  for (const sd of al.sides) for (const tr of sd.tracks) { delete tr.vid; delete tr.via; delete tr.ch; delete tr.bad; delete tr.nf; }
+  saveCrate();
+  renderCrate();
+  if (onDeck) selectAlbum(al.key, { play: wasPlaying });
+  return true;
 }
 
 // ───────────────────────── 음원 매칭 (YouTube) ─────────────────────────
@@ -2237,11 +2263,17 @@ async function addAlbumFromPlaylist(list) {
         al = findAlbum('mb:' + found.rg);
         if (!al) {
           toast(t('plFound', { a: found.title }));
+          found.altTitles = titleVariants(title);
           resultMap.set(found.rg, found);
           al = await resolveAlbum(found);
           added = true;
         }
       }
+    }
+    if (al && !added && !al.real && al.rg && settings.discogsToken) {
+      // 가상 LP 로 담겨 있던 앨범이면 유튜브 뮤직 제목도 써서 Discogs 에서 실제 LP 를 한 번 더 찾기
+      al.altTitles = [...new Set([...(al.altTitles || []), ...titleVariants(title)])];
+      await upgradeToDiscogs(al).catch((e) => { if (e instanceof ApiError) toast(e.message); });
     }
     if (al) {
       // 재생목록 연결(지금 나오는 곡은 그대로 두고)
@@ -2689,6 +2721,11 @@ function saveDiscogs() {
   upgradeVirtualLps();
 }
 $('#dcSave').addEventListener('click', saveDiscogs);
+// Discogs 검색이 나아졌을 때(짧은 제목·번역 제목) 가상 LP 들을 한 번 다시 확인
+if (settings.discogsToken && LS.get('dcRetry', 0) < 1) {
+  LS.set('dcRetry', 1);
+  setTimeout(() => upgradeVirtualLps(), 4000);
+}
 $('#dcInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveDiscogs(); } });
 $('#dcDel').addEventListener('click', () => {
   settings.discogsToken = '';
