@@ -1164,6 +1164,27 @@ function mb(path, params) {
 const luceneEscape = (s) => s.replace(/([+\-&|!(){}[\]^"~*?:\\/])/g, '\\$1');
 const creditName = (ac) => (ac || []).map((c) => (c.name || c.artist?.name || '') + (c.joinphrase || '')).join('').trim();
 
+// ───────── 인기도: ListenBrainz(MusicBrainz 자매 서비스)의 누적 재생 수 ─────────
+// 키 없이 쓸 수 있고, 실패하면 인기도 없이(-1) 원래 순서대로
+const popCache = new Map();
+async function popularity(kind, ids) {
+  const need = [...new Set(ids)].filter((id) => id && !popCache.has(kind + id));
+  for (let i = 0; i < need.length; i += 100) {
+    const chunk = need.slice(i, i + 100);
+    try {
+      const r = await fetch(`https://api.listenbrainz.org/1/popularity/${kind}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [kind === 'recording' ? 'recording_mbids' : 'release_group_mbids']: chunk }),
+      });
+      if (!r.ok) break;
+      for (const x of await r.json()) popCache.set(kind + (x.release_group_mbid || x.recording_mbid), x.total_listen_count || 0);
+      for (const id of chunk) if (!popCache.has(kind + id)) popCache.set(kind + id, 0);
+    } catch { break; }
+  }
+  return (id) => popCache.get(kind + id) ?? -1;
+}
+const NOT_ALBUM = /compilation|live|remix|dj-mix|mixtape|karaoke|demo/i;
+
 async function searchAlbums(q) {
   const esc = luceneEscape(q);
   const [rg, ar] = await Promise.all([
@@ -1185,22 +1206,100 @@ async function searchAlbums(q) {
   let artistName = '';
   const top = ar.artists && ar.artists[0];
   if (top && top.score >= 95) {
-    // 그 아티스트의 공식 앨범·EP → 발매반이 많은(=많이 찍힌) 순, 정규작 먼저
     const br = await mb('release-group', {
       query: `arid:${top.id} AND (primarytype:album OR primarytype:ep) AND status:official`, limit: '100',
     });
     artistName = top.name;
-    const extra = (i) => i.secondary.some((t) => !/soundtrack/i.test(t));
-    artistItems = (br['release-groups'] || [])
-      .map((r) => toItem(r, top.name))
-      .sort((a, b) => extra(a) - extra(b) || b.releases - a.releases || (b.year || '').localeCompare(a.year || ''));
+    artistItems = (br['release-groups'] || []).map((r) => toItem(r, top.name));
   }
   const seen = new Set(artistItems.map((i) => i.rg));
+  // 제목 검색은 이름이 실제로 맞거나 MusicBrainz 점수가 높은 것만(인기순으로 정렬하면 엉뚱한 유명 앨범이 끼어들 수 있어서)
   const titleItems = (rg['release-groups'] || [])
     .map((r) => toItem(r))
-    .filter((i) => !seen.has(i.rg))
-    .sort((a, b) => b.score - a.score || b.releases - a.releases);
-  return { artistName, artistItems, titleItems };
+    .filter((i) => !seen.has(i.rg) && (titleMatch(q, i.title) || i.score >= 90));
+  // 가장 유명한 LP 먼저: 재생 수 → (없으면) 발매반 수. 아티스트 목록은 정규작을 먼저
+  const pop = await popularity('release-group', [...artistItems, ...titleItems].map((i) => i.rg));
+  for (const i of [...artistItems, ...titleItems]) i.pop = pop(i.rg);
+  const extra = (i) => i.secondary.some((t) => !/soundtrack/i.test(t));
+  artistItems.sort((a, b) => extra(a) - extra(b) || b.pop - a.pop || b.releases - a.releases);
+  titleItems.sort((a, b) => b.pop - a.pop || b.score - a.score || b.releases - a.releases);
+  return { artistName, artistItems, titleItems, songItems: [] };
+}
+
+// iTunes 검색(키 없음): 노래를 인기순으로 돌려줘서 '그 제목의 원곡 아티스트'를 알아내는 데 씀
+async function itunesSongs(q) {
+  try {
+    const r = await fetch('https://itunes.apple.com/search?' + new URLSearchParams({ term: q, entity: 'song', limit: '10', country: 'US' }));
+    return r.ok ? (await r.json()).results || [] : [];
+  } catch { return []; }
+}
+const cleanSong = (s) => String(s || '').replace(/\s*[([][^)\]]*(feat|with|remaster|version|edit|mix)[^)\]]*[)\]]/gi, '').trim();
+
+// 노래 제목으로 검색: 그 곡이 실린 앨범·EP·싱글
+//   1) 원곡 아티스트 찾기: iTunes 인기순 1위 곡(제목이 맞을 때) → 아니면 MusicBrainz 같은 제목 녹음 중 가장 많이 들은 것
+//   2) 그 아티스트의 그 곡이 실린 앨범을 인기순으로 (다른 아티스트의 같은 제목 곡은 뒤로)
+async function searchSongs(q) {
+  const filter = ' AND status:official AND (primarytype:album OR primarytype:ep OR primarytype:single)'
+    + ' AND NOT secondarytype:compilation AND NOT secondarytype:live';
+  let titles = [q];
+  let arid = '';
+  let recs = [];
+  let own = [];
+  // "아티스트 곡명" 처럼 쳐도 되게: iTunes 결과의 곡명이 검색어 안에 있으면 그 곡
+  const songs = await itunesSongs(q);
+  const qn = normFull(q);
+  const hit = songs.find((x) => { const n = normTitle(cleanSong(x.trackName)); return titleMatch(q, x.trackName) || (n.length >= 3 && qn.includes(n)); });
+  if (hit) {
+    const name = String(hit.artistName).split(/\s*(?:,|&|\bfeat\.?|\bx\b)\s*/i)[0];
+    const ar = await mb('artist', { query: luceneEscape(name), limit: '3' }).catch(() => ({}));
+    const top = ar.artists && ar.artists[0];
+    if (top && top.score >= 90) {
+      arid = top.id;
+      titles = [...new Set([cleanSong(hit.trackName), titleMatch(q, hit.trackName) ? q : null].filter(Boolean))];
+    }
+  }
+  const tq = titles.map((x) => `recording:"${luceneEscape(x)}"`).join(' OR ');
+  const okTitle = (r) => titles.some((x) => titleMatch(x, r.title));
+  if (arid) {
+    const r2 = await mb('recording', { query: `(${tq}) AND arid:${arid}${filter}`, limit: '100' });
+    own = (r2.recordings || []).filter(okTitle);
+  }
+  if (!own.length) {
+    // iTunes 로 못 찾았으면: 같은 제목의 공식 녹음 중 가장 많이 들은 녹음의 아티스트
+    arid = '';
+    titles = [q];
+    const r1 = await mb('recording', { query: `recording:"${luceneEscape(q)}"${filter}`, limit: '100' });
+    recs = (r1.recordings || []).filter((r) => titleMatch(q, r.title));
+    if (!recs.length) return [];
+    const rp = await popularity('recording', recs.map((r) => r.id));
+    const best = recs.slice().sort((a, b) => rp(b.id) - rp(a.id))[0];
+    arid = (best['artist-credit'] && best['artist-credit'][0] && best['artist-credit'][0].artist && best['artist-credit'][0].artist.id) || '';
+    own = recs.filter((r) => (r['artist-credit'] || []).some((c) => c.artist && c.artist.id === arid));
+  }
+  const map = new Map();
+  for (const r of [...own, ...recs]) {
+    for (const x of r.releases || []) {
+      // 앨범 자체의 아티스트(커버 앨범·OST 모음에 원곡 녹음이 섞여 있는 경우 걸러냄)
+      const ac = x['artist-credit'] || r['artist-credit'] || [];
+      if (own.includes(r) && !ac.some((c) => c.artist && c.artist.id === arid)) continue;
+      const g = x['release-group'];
+      if (!g || !/^(Album|EP|Single)$/.test(g['primary-type'] || '')) continue;
+      if ((g['secondary-types'] || []).some((t) => NOT_ALBUM.test(t))) continue;
+      const year = (x.date || '').slice(0, 4);
+      const had = map.get(g.id);
+      if (had) { if (year && (!had.year || year < had.year)) had.year = year; had.releases++; continue; }
+      map.set(g.id, {
+        rg: g.id, title: g.title, artist: creditName(ac), arid: (ac[0] && ac[0].artist && ac[0].artist.id) || '',
+        year, type: g['primary-type'], secondary: g['secondary-types'] || [], releases: 1, score: 100,
+        original: !!arid && ac.some((c) => c.artist && c.artist.id === arid),
+      });
+    }
+  }
+  const items = [...map.values()];
+  const pop = await popularity('release-group', items.map((i) => i.rg));
+  for (const i of items) i.pop = pop(i.rg);
+  // 원곡 아티스트 먼저, 그 안에서 앨범 > EP > 싱글은 인기 순
+  return items.sort((a, b) => b.original - a.original || b.pop - a.pop || b.releases - a.releases).slice(0, 24);
 }
 
 const VINYL_COLORS = [
@@ -2001,6 +2100,13 @@ async function search(q) {
     resultMap.clear();
     for (const it of [...r.artistItems, ...r.titleItems]) resultMap.set(it.rg, it);
     renderResults();
+    // 노래 제목으로도 찾아서 뒤이어 붙임(조금 더 걸려요)
+    const shown = new Set(resultMap.keys());
+    const songs = await searchSongs(q).catch(() => []);
+    if (seq !== searchSeq) return;
+    r.songItems = songs.filter((i) => !shown.has(i.rg));
+    for (const it of r.songItems) resultMap.set(it.rg, it);
+    renderResults();
   } catch (err) {
     if (seq !== searchSeq) return;
     closeResults();
@@ -2049,13 +2155,18 @@ function renderResults(loading = false) {
   const r = lastResults;
   if (!r) return;
   const nodes = [];
-  if (r.artistItems.length) {
-    nodes.push(el('div', 'results-section', t('albumsBy', { a: r.artistName })));
-    nodes.push(...r.artistItems.slice(0, 30).map(resultSleeve));
-  }
-  if (r.titleItems.length) {
-    if (r.artistItems.length) nodes.push(el('div', 'results-section', t('similarTitles')));
-    nodes.push(...r.titleItems.slice(0, 18).map(resultSleeve));
+  // 아티스트 이름과 딱 맞으면 그 아티스트 앨범이 먼저. 나머지(앨범 제목 / 노래 제목)는 더 유명한 쪽이 먼저
+  const sections = [];
+  const topPop = (list) => (list.length ? Math.max(...list.map((i) => i.pop ?? -1)) : -2);
+  if (r.artistItems.length) sections.push({ label: t('albumsBy', { a: r.artistName }), items: r.artistItems.slice(0, 30), pin: true });
+  const rest = [
+    { label: t('similarTitles'), items: r.titleItems.slice(0, 18) },
+    { label: t('withSong', { q: lastQuery }), items: (r.songItems || []).slice(0, 18) },
+  ].filter((x) => x.items.length).sort((a, b) => topPop(b.items) - topPop(a.items));
+  sections.push(...rest);
+  for (const sec of sections) {
+    if (sections.length > 1) nodes.push(el('div', 'results-section', sec.label));
+    nodes.push(...sec.items.map(resultSleeve));
   }
   if (!nodes.length) nodes.push(el('div', 'crate-empty', t('noResults')));
   const keep = resultsEl.scrollTop;

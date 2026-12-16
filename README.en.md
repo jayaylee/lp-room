@@ -59,7 +59,9 @@ To stop, press `Ctrl+C` in the launcher window or close it.
 ## First steps
 
 1. The crate starts with a few example singles. Click any jacket: the record goes on the platter and the needle drops.
-2. Type an **album or artist** in the crate's search box (for example `Random Access Memories`).
+2. Type an **album, artist or song title** in the crate's search box (for example `Random Access Memories`, `Radiohead`, `Get Lucky`).
+   - Results show the **most famous LPs first**, by all-time plays on ListenBrainz. For an artist, their studio albums come first.
+   - For a song title, you get the records by the song's **original artist** (found through iTunes search rankings).
 3. Click a result to file it and put it on the turntable. `+` only files it.
    - `LP` / `2LP` badge: the album really came out on vinyl. `Virtual LP`: no vinyl release was found, so sides are split by length.
 4. Use the A/B tabs in the track list to jump to a track. The needle lands in the groove where that track starts.
@@ -158,6 +160,7 @@ LP Room plays **only official recordings of the original**. If it isn't sure, it
 | The key box keeps opening | That album can't be played without a key. Add one or try another album. |
 | Key error / quota exceeded | Delete and re-save the key, or wait for the daily reset. If the key is restricted, check `http://localhost:8770/*`. |
 | `Virtual LP (no vinyl release found)` | MusicBrainz has no vinyl release. Add a Discogs token to search Discogs too. |
+| Every track on an album is skipped | The album isn't on YouTube as official audio (for example, the original Studio Ghibli soundtracks aren't on YouTube Music). Covers, live takes and other recordings are never used. |
 | Some videos won't play | The uploader blocked embedding. That track is skipped. |
 | Reset the crate | Browser DevTools → Application → Local Storage → delete `lp-room:crate` and reload. |
 
@@ -167,7 +170,7 @@ LP Room plays **only official recordings of the original**. If it isn't sure, it
 
 - **For personal use only.** For the LP feel, the YouTube player is hidden and only its sound is used. YouTube's embed policy requires a visible player (at least 200×200), so don't run this page as a public website.
 - All audio streams from YouTube; LP Room never stores or downloads it.
-- Album and LP data come from [MusicBrainz](https://musicbrainz.org), the [Cover Art Archive](https://coverartarchive.org) and [Discogs](https://www.discogs.com). If something is wrong or missing, you can fix it there.
+- Album and LP data come from [MusicBrainz](https://musicbrainz.org), the [Cover Art Archive](https://coverartarchive.org) and [Discogs](https://www.discogs.com); popularity from [ListenBrainz](https://listenbrainz.org); song rankings from iTunes search. If something is wrong or missing, you can fix it there.
 
 ---
 
