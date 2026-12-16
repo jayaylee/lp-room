@@ -1593,7 +1593,17 @@ async function upgradeVirtualLps() {
 
 // ───────────────────────── 음원 매칭 (YouTube) ─────────────────────────
 class ApiError extends Error {}
+// 오늘(미국 태평양 시간 기준, 구글 할당량이 그때 초기화) 이 브라우저에서 쓴 양 — 검색 100, 나머지 1
+const ptDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
+function quotaState() {
+  const q = LS.get('quota', null);
+  return q && q.day === ptDay() ? q : { day: ptDay(), used: 0, out: false };
+}
 async function api(path, params) {
+  const q = quotaState();
+  if (q.out) throw new ApiError(t('quota')); // 오늘 한도를 다 썼으면 더 요청하지 않음
+  q.used += path === 'search' ? 100 : 1;
+  LS.set('quota', q);
   const res = await fetch(`https://www.googleapis.com/youtube/v3/${path}?${new URLSearchParams(params)}`, {
     headers: { 'X-Goog-Api-Key': settings.apiKey }, // 키는 주소가 아니라 헤더로
   });
@@ -1603,7 +1613,7 @@ async function api(path, params) {
     const reasons = [...(e.errors || []).map((x) => x.reason), ...(e.details || []).map((x) => x.reason)].join(' ');
     const msg = `${reasons} ${e.message || ''}`;
     if (/API_KEY_INVALID|keyInvalid|API key not valid/i.test(msg)) throw new ApiError(t('keyInvalid'));
-    if (/quota/i.test(msg)) throw new ApiError(t('quota'));
+    if (/quota/i.test(msg)) { q.out = true; LS.set('quota', q); throw new ApiError(t('quota')); }
     if (/SERVICE_DISABLED|accessNotConfigured|has not been used|disabled/i.test(msg)) throw new ApiError(t('serviceDisabled'));
     if (/REFERRER|referer|blocked/i.test(msg)) throw new ApiError(t('referrer'));
     throw new ApiError(t('ytFailed', { status: res.status }));
@@ -1621,6 +1631,7 @@ const titleMatch = (a, b) => {
   return x === y || xf === yf || (x.length >= 3 && y.includes(x)) || (y.length >= 3 && x.includes(y));
 };
 
+const NOT_FOUND_TTL = 3 * 24 * 3600 * 1000;
 // 반환: true(찾음) / false(이 트랙만 못 찾음) / 'nokey'(키가 있어야 찾을 수 있음)
 async function ensureVid(al, s, ti) {
   const tr = al.sides[s].tracks[ti];
@@ -1641,13 +1652,17 @@ async function ensureVid(al, s, ti) {
     toast(t('trackNotFound', { t: tr.title }));
     return false;
   }
+  // 며칠 안에 이미 찾아봤는데 없던 곡은 다시 검색하지 않음(검색 한도 아끼기)
+  if (tr.nf && Date.now() - tr.nf < NOT_FOUND_TTL) { toast(t('trackNotFound', { t: tr.title })); return false; }
   try {
     const hit = await searchTrackApi(al, tr);
-    if (hit) { Object.assign(tr, hit); saveCrate(); return true; }
+    if (hit) { Object.assign(tr, hit); delete tr.nf; saveCrate(); return true; }
   } catch (e) {
     if (e instanceof ApiError) toast(e.message);
     return 'nokey';
   }
+  tr.nf = Date.now();
+  saveCrate();
   toast(t('trackNotFound', { t: tr.title }));
   return false;
 }
@@ -1678,7 +1693,8 @@ async function artistNames(al) {
 
 async function mapAlbum(al) {
   // MusicBrainz 가 이 앨범에 직접 연결해 둔 재생목록이면 믿을 수 있음
-  const trusted = !!(al.playlist && al.plMb);
+  // MusicBrainz 가 연결해 둔 재생목록, 또는 사용자가 붙여넣은 유튜브 뮤직 앨범(OLAK5uy_)이면 믿을 수 있음
+  const trusted = !!(al.playlist && (al.plMb || (al.plUser && /^OLAK5uy_/.test(al.playlist))));
   let pl = al.playlist;
   if (!pl && settings.apiKey) pl = await findPlaylistApi(al);
   if (!pl) return;
@@ -1881,7 +1897,7 @@ async function searchTrackApi(al, tr) {
   const pool = new Map();
   for (const q of queries) {
     const j = await api('search', {
-      part: 'snippet', type: 'video', q, maxResults: '10',
+      part: 'snippet', type: 'video', q, maxResults: '25', // 검색 1번 비용은 개수와 상관없이 100
       videoEmbeddable: 'true', videoSyndicated: 'true', videoCategoryId: '10',
     });
     const ids = (j.items || []).map((it) => it.id && it.id.videoId).filter((id) => id && !pool.has(id));
@@ -1948,6 +1964,34 @@ function matchTracks(al, items, trusted = false) {
 }
 
 // ───────────────────────── 유튜브 링크 → 싱글 ─────────────────────────
+// 유튜브 뮤직 앨범 링크(…list=OLAK5uy_…)를 붙여넣으면 턴테이블 위 앨범에 연결 — 키 없이, 검색 한도도 안 씀
+async function linkAlbumPlaylist(list) {
+  const al = curAlbum();
+  if (!al || al.kind !== 'album') { toast(t('linkNeedAlbum')); return; }
+  al.playlist = list;
+  al.plUser = true;
+  al.plMb = false;
+  const playingNow = !!(desired.playing && cur.vid);
+  al.sides.forEach((sd, si) => sd.tracks.forEach((tr, ti) => {
+    if (playingNow && si === cur.side && ti === cur.track) return; // 지금 나오는 곡은 그대로
+    delete tr.vid; delete tr.via; delete tr.ch; delete tr.bad; delete tr.nf;
+  }));
+  al.mapped = false;
+  saveCrate();
+  renderTracks();
+  // 키가 없으면 플레이어로 재생목록을 읽어야 해서, 재생 중이면 다음 곡으로 넘어갈 때 연결
+  if (playingNow && !settings.apiKey) { toast(t('linkLater', { a: al.title })); return; }
+  toast(t('linking'));
+  try { await mapAlbum(al); } catch (e) { if (e instanceof ApiError) toast(e.message); }
+  al.mapped = true;
+  saveCrate();
+  renderTracks();
+  const all = al.sides.flatMap((sd) => sd.tracks);
+  const n = all.filter((x) => x.vid).length;
+  if (!n) { al.playlist = null; al.plUser = false; al.mapped = false; saveCrate(); } // 맞지 않는 링크는 잊음
+  toast(n ? t('linked', { n, total: all.length }) : t('linkNoMatch'));
+}
+
 function parseYouTube(text) {
   const s = text.trim();
   if (!/[./]/.test(s)) return null;
@@ -1961,7 +2005,8 @@ function parseYouTube(text) {
       if (v) return ok(v);
       const m = u.pathname.match(/^\/(shorts|embed|live|v)\/([\w-]{11})/);
       if (m) return { id: m[2] };
-      if (u.searchParams.get('list')) return { playlist: true };
+      const list = u.searchParams.get('list');
+      if (list && /^[\w-]{10,}$/.test(list)) return { playlist: true, list };
     }
   } catch { /* 주소 아님 */ }
   return null;
@@ -2137,7 +2182,7 @@ $('#addForm').addEventListener('submit', (e) => {
   const links = tokens.map(parseYouTube).filter(Boolean);
   if (links.length) {
     for (const l of links) {
-      if (l.playlist) toast(t('playlistUnsupported'));
+      if (l.playlist) linkAlbumPlaylist(l.list);
       else addSingle(l.id);
     }
     addInput.value = '';
@@ -2290,6 +2335,10 @@ function openKeyBox(msg) {
     : t('keyIntro'));
   keyInput.value = '';
   keyInput.placeholder = settings.apiKey ? t('keySavedPh', { last: settings.apiKey.slice(-4) }) : t('keyPh');
+  const q = quotaState();
+  const qu = $('#quotaUse');
+  qu.hidden = !settings.apiKey;
+  qu.textContent = q.out ? t('quotaOut') : t('quotaUsed', { n: q.used.toLocaleString(), left: Math.max(0, 10000 - q.used).toLocaleString() });
   $('#dcMsg').textContent = t(settings.discogsToken ? 'dcStored' : 'dcIntro');
   $('#dcInput').value = '';
   $('#dcInput').placeholder = settings.discogsToken ? t('keySavedPh', { last: settings.discogsToken.slice(-4) }) : t('dcPh');
@@ -2537,3 +2586,11 @@ if (last && last.key && findAlbum(last.key)) {
 }
 
 setTimeout(() => { if (!window.YT || !playerReady) toast(t('ytLoadFail')); }, 8000);
+
+// 트랙 목록의 '유튜브 뮤직 앨범 연결' 버튼: 검색창에 링크를 붙여넣도록 안내
+$('#ytLinkBtn').addEventListener('click', () => {
+  addInput.placeholder = t('linkPh');
+  addInput.focus();
+  toast(t('linkHow'));
+});
+addInput.addEventListener('blur', () => { if (!addInput.value) addInput.placeholder = t('addPh'); });

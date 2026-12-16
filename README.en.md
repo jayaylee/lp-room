@@ -65,7 +65,9 @@ To stop, press `Ctrl+C` in the launcher window or close it.
 3. Click a result to file it and put it on the turntable. `+` only files it.
    - `LP` / `2LP` badge: the album really came out on vinyl. `Virtual LP`: no vinyl release was found, so sides are split by length.
 4. Use the A/B tabs in the track list to jump to a track. The needle lands in the groove where that track starts.
-5. Some albums need a **YouTube API key** to find their audio. LP Room opens the key box when that happens. See [API keys](#api-keys-optional).
+5. Some albums don't connect to audio right away. Then either:
+   - **Paste the YouTube Music album link (no key, recommended).** With the album on the turntable, open it in YouTube Music → **Share → Copy link**, and paste it into the search box. The 🔗 button in the track list header shows the same tip. The whole album links to official audio at once, using no search quota.
+   - **Add a YouTube API key** so each track is found automatically. See [API keys](#api-keys-optional).
 
 ---
 
@@ -115,7 +117,11 @@ Add them with the 🔑 button at the top right of the crate.
    - API restriction: **YouTube Data API v3** only
 5. In LP Room, click 🔑, paste the key, and click **Save**.
 
-The free quota is 10,000 units a day. A YouTube search costs 100, and a track usually takes 1–3 searches. Found tracks are saved and never searched again. The quota resets at midnight Pacific time.
+The free quota is 10,000 units a day. A YouTube search costs 100, and a track usually takes 1–3 searches.
+
+- Found tracks are saved and never searched again, and **tracks that weren't found aren't searched again for 3 days**.
+- The 🔑 box shows **how much this browser used today**. Once the quota is used up, LP Room stops asking until it resets at midnight Pacific time.
+- To save quota, link albums with their **YouTube Music album link**; that uses no searches at all.
 
 ### Make a Discogs token (free, 1 minute)
 

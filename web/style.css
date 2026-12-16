@@ -546,3 +546,12 @@ body.is-playing .sleeve.on .eq i { animation: eq .9s ease-in-out infinite altern
 
 /* 원곡이 없어 아티스트 본인의 다른 녹음으로 트는 곡 */
 .track-list li.rerec .tl::before { content: '≈ '; color: var(--muted); }
+
+/* 트랙 목록 머리: 유튜브 뮤직 앨범 연결 버튼 */
+.yt-link {
+  all: unset; cursor: pointer; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--muted);
+}
+.yt-link svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.yt-link:hover { background: rgba(255,255,255,.06); color: var(--text); }
+.yt-link:focus-visible { outline: 2px solid var(--accent); }
+.quota-use { margin: 6px 0 0; color: var(--muted); }
