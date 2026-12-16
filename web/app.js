@@ -69,6 +69,8 @@ for (const al of crate) {
   al.mapped = false;
   al.matchVer = 4;
 }
+// 예전 버전이 긴 재생목록을 LP 한 장에 수십 면으로 담은 것 → 세트로 다시 나누기 (아래 albumsFromPlaylist 준비 후)
+const oversized = () => crate.filter((a) => a.src === 'youtube' && a.sides.length > 8);
 // 재생목록 없이 이미 한 번 매칭을 끝낸 앨범도 Wikidata 를 한 번 확인할 수 있게
 for (const al of crate) if (al.kind === 'album' && !al.playlist && !al.wdAt) al.mapped = false;
 const settings = Object.assign({ vol: 80, shuffle: false, repeat: false, apiKey: '', noise: 0.33, lang: 'ko', discogsToken: '' }, LS.get('settings', {}));
@@ -1360,7 +1362,7 @@ function buildSides(media, real) {
   if (!real) {
     const total = pool.reduce((s, t) => s + trackLen(t), 0);
     let n = Math.max(2, 2 * Math.ceil(total / (44 * 60000)));
-    n = Math.min(n, Math.max(1, pool.length));
+    n = Math.min(n, 26, Math.max(1, pool.length)); // 면 이름은 A~Z 까지
     splitInto(pool, n).forEach((ts, i) => sides.push({ name: '', disc: Math.floor(i / 2) + 1, tracks: ts }));
   }
   // 이름 없는 면에 A, B, C… 붙이고 트랙 번호 다시 매기기
@@ -2152,23 +2154,51 @@ async function findAlbumForPlaylist(title, artists, n) {
   }
   return null;
 }
-function albumFromPlaylist(list, title, artist, items) {
-  const strip = (x) => x.replace(new RegExp('^' + artist.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[-–]\\s*', 'i'), '').trim();
-  const sides = buildSides([{ tracks: items.map((x, i) => ({ number: String(i + 1), title: strip(x.title), length: (x.dur || 0) * 1000 })) }], false);
-  let k = 0;
-  for (const sd of sides) for (const tr of sd.tracks) { const it = items[k++]; Object.assign(tr, { vid: it.vid, via: 'album', ch: it.ch || '' }); }
-  return {
-    key: 'yt:' + list, kind: 'album', title: title || strip(items[0].title), artist, year: '', type: 'Album', matchVer: 4,
-    cover: `https://i.ytimg.com/vi/${items[0].vid}/mqdefault.jpg`, vinyl: { color: '#0e0e0e' },
-    real: false, src: 'youtube', discs: Math.max(1, Math.ceil(sides.length / 2)), labels: sides.map(() => null), sides,
-    playlist: list, plUser: true, plMb: false, mapped: true, locVer: LOC_VER,
-  };
+// 앨범이 아닌 재생목록(모음집 등)은 실제 박스 세트처럼: 한 세트에 LP 최대 4장(8면, 약 3시간),
+//   그보다 길면 Vol. 1, Vol. 2… 로 나눠 담아요
+const VOL_MS = 4 * 44 * 60000;
+function albumsFromPlaylist(list, title, artist, items) {
+  const strip = (x) => String(x || '').replace(new RegExp('^' + artist.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[-–]\\s*', 'i'), '').trim();
+  const lenOf = (it) => (it.dur || 0) * 1000 || 210000;
+  const total = items.reduce((s, it) => s + lenOf(it), 0);
+  const vols = Math.max(1, Math.ceil(total / VOL_MS));
+  const target = total / vols;
+  const chunks = [];
+  let cur = [], acc = 0;
+  for (const it of items) {
+    if (cur.length && acc + lenOf(it) / 2 > target * (chunks.length + 1) && chunks.length < vols - 1) { chunks.push(cur); cur = []; }
+    cur.push(it);
+    acc += lenOf(it);
+  }
+  if (cur.length) chunks.push(cur);
+  const name = title || strip(items[0].title);
+  return chunks.map((part, v) => {
+    const sides = buildSides([{ tracks: part.map((x, k) => ({ number: String(k + 1), title: strip(x.title), length: (x.dur || 0) * 1000 })) }], false);
+    let k = 0;
+    for (const sd of sides) for (const tr of sd.tracks) { const it = part[k++]; Object.assign(tr, { vid: it.vid, via: 'album', ch: it.ch || '' }); }
+    return {
+      key: 'yt:' + list + (chunks.length > 1 ? ':' + (v + 1) : ''), kind: 'album',
+      title: chunks.length > 1 ? `${name} Vol. ${v + 1}` : name, artist, year: '', type: 'Album', matchVer: 4,
+      cover: `https://i.ytimg.com/vi/${part[0].vid}/mqdefault.jpg`, vinyl: { color: '#0e0e0e' },
+      real: false, src: 'youtube', discs: Math.max(1, Math.ceil(sides.length / 2)), labels: sides.map(() => null), sides,
+      playlist: list, plUser: true, plMb: false, mapped: true, locVer: LOC_VER,
+    };
+  });
+}
+// 여러 아티스트가 섞인 재생목록이면 대표 아티스트(60% 이상) 아니면 '여러 아티스트'
+function playlistArtist(items, artists, author) {
+  const main = artists[0] || author || '';
+  const share = items.filter((it) => String(it.ch || '').replace(/\s*-\s*Topic$/i, '').trim() === main).length / items.length;
+  return share >= 0.6 ? main : t('variousArtists');
 }
 const pastingLists = new Set();
 async function addAlbumFromPlaylist(list) {
   if (pastingLists.has(list)) return;
   pastingLists.add(list);
   try {
+    // 이 재생목록으로 이미 만든 LP(세트)가 있으면 그걸 보여 주기
+    const made = crate.filter((a) => a.key === 'yt:' + list || a.key.startsWith('yt:' + list + ':'));
+    if (made.length) { toast(t('plAlready', { a: dAlbum(made[0]) })); if (!curAlbum()) selectAlbum(made[0].key, { play: false }); return; }
     toast(t('plReading'));
     const meta = await playlistMeta(list);
     let items = null;
@@ -2211,9 +2241,16 @@ async function addAlbumFromPlaylist(list) {
       }
     }
     if (!al) {
-      al = albumFromPlaylist(list, title, artists[0] || meta.author || '', items);
-      added = !findAlbum(al.key);
-      if (!added) al = findAlbum(al.key);
+      // 앨범을 못 찾으면 재생목록 그대로 가상 LP(길면 여러 장 세트)로
+      const set = albumsFromPlaylist(list, title, playlistArtist(items, artists, meta.author), items);
+      crate.unshift(...set);
+      saveCrate();
+      renderCrate();
+      if (!curAlbum()) selectAlbum(set[0].key, { play: false });
+      toast(set.length > 1
+        ? t('plAddedSet', { a: title || set[0].title, v: set.length, total: items.length })
+        : t('plAdded', { a: dAlbum(set[0]), n: items.length, total: items.length, real: false }));
+      return;
     }
     if (added) crate.unshift(al);
     saveCrate();
@@ -2879,6 +2916,18 @@ applyStaticText();
 syncModeButtons();
 renderCrate();
 renderNow();
+
+for (const al of oversized()) {
+  const items = al.sides.flatMap((sd) => sd.tracks).filter((tr) => tr.vid)
+    .map((tr) => ({ vid: tr.vid, title: tr.title, ch: tr.ch, dur: (tr.len || 0) / 1000 }));
+  if (!items.length) continue;
+  const set = albumsFromPlaylist(al.playlist || al.key.slice(3), al.title, al.artist, items);
+  crate.splice(crate.indexOf(al), 1, ...set);
+  const was = LS.get('last', null);
+  if (was && was.key === al.key) LS.set('last', { ...was, key: set[0].key, side: 0, track: 0 });
+  saveCrate();
+  renderCrate();
+}
 
 // 지난번에 듣던 판·면·트랙을 턴테이블에 올려두기(자동 재생은 안 함)
 const last = LS.get('last', null);

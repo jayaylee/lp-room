@@ -478,7 +478,9 @@ body.is-playing .sleeve.on .eq i { animation: eq .9s ease-in-out infinite altern
 .tracks-meta { flex: 1; min-width: 0; }
 .tracks-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tracks-sub { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.side-tabs { display: flex; gap: 4px; }
+.side-tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.side-tabs::-webkit-scrollbar { display: none; }
+.side-tabs button { flex: none; }
 .side-tabs button {
   all: unset; cursor: pointer; min-width: 30px; height: 28px; padding: 0 6px; box-sizing: border-box; border-radius: 8px;
   display: grid; place-items: center; font-size: 12px; font-weight: 750; color: var(--muted);
