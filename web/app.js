@@ -2318,9 +2318,11 @@ async function addAlbumFromPlaylist(list) {
     else if (curAlbum() === al) { renderTracks(); renderNow(); }
     const all = al.sides.flatMap((sd) => sd.tracks);
     const n = all.filter((x) => x.vid).length;
-    toast(added
+    // 가상 LP 로 남았으면 이유를 알려 주기(Discogs 토큰이 없거나, Discogs 에도 LP 가 없음)
+    const why = al.real || !al.rg ? '' : ' · ' + (settings.discogsToken ? t('noLpOnDiscogs') : t('noDiscogsToken'));
+    toast((added
       ? t('plAdded', { a: dAlbum(al), n, total: all.length, real: al.real })
-      : t('linked', { n, total: all.length }));
+      : t('linked', { n, total: all.length })) + why, why ? 7000 : undefined);
     localizeAndRender(al);
   } catch (e) {
     toast(e instanceof ApiError ? e.message : t('plUnreadable'));
@@ -2922,11 +2924,11 @@ document.addEventListener('keydown', (e) => {
 
 // ───────────────────────── 기타 ─────────────────────────
 let toastTimer = 0;
-function toast(msg) {
+function toast(msg, ms = 3000) {
   toastEl.textContent = msg;
   toastEl.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3000);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms || 3000);
 }
 
 function fitTurntable() {

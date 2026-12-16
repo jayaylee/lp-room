@@ -71,6 +71,7 @@ Your computer can serve LP Room to people on the same Wi-Fi or LAN, who open it 
 
 Good to know:
 - **Everyone has their own crate and keys.** They're stored in each person's browser; nothing is saved on your computer.
+- **Each address is separate, too.** In the same browser, `localhost:8770` and `http://<your IP>:8770` keep different crates and keys. If you switch addresses, enter your keys and Discogs token in 🔑 again.
 - **YouTube key:** each person should add their own. People sharing one key share its daily quota (10,000). If your key is restricted to websites, add `http://<your IP>:8770/*`.
 - **Staying awake:** on macOS your computer won't idle-sleep while sharing. Closing a laptop lid can still put it to sleep.
 - **The address can change** when you reconnect to the network, so check what the window prints.
