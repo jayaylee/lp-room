@@ -13,12 +13,21 @@
 
 const VinylFX = (() => {
   const REV = 60 / (100 / 3);    // 33⅓ RPM 한 바퀴 1.8초
-  const LEVELS = [0, 0.5, 0.85]; // 끔 / 은은하게 / 진하게 (음량)
-  const RATES = [0, 0.7, 1.6];   // 초당 평균 '지직' 횟수
+  // 잡음 세기(0~1, 노브) → 음량 · 초당 평균 '지직' 횟수
+  //   0.33 = 예전 '은은하게', 0.6 = 예전 '진하게', 그 위로는 더 세게
+  const CURVE = [[0, 0, 0], [0.33, 0.5, 0.7], [0.6, 0.85, 1.6], [1, 1.5, 4]];
+  const along = (a, col) => {
+    for (let i = 1; i < CURVE.length; i++) {
+      const [x0, ...p0] = CURVE[i - 1];
+      const [x1, ...p1] = CURVE[i];
+      if (a <= x1) return p0[col] + ((a - x0) / (x1 - x0)) * (p1[col] - p0[col]);
+    }
+    return CURVE[CURVE.length - 1][col + 1];
+  };
   let ctx = null;
   let out = null;
   let bus = null;
-  let level = 1;
+  let level = 0.33; // 잡음 세기 0~1
   let vol = 0.8;
   let needle = false;
   let leadIn = false;
@@ -131,7 +140,7 @@ const VinylFX = (() => {
     if (nextAt < now) nextAt = now + expo(0.3);
     while (nextAt < now + 0.25) {
       crackle(nextAt);
-      const rate = RATES[level] * (runout ? 2.2 : leadIn ? 2.6 : 1);
+      const rate = along(level, 1) * (runout ? 2.2 : leadIn ? 2.6 : 1);
       // 가끔은 바로 뒤에 한 번 더(먼지가 몰린 자리), 보통은 띄엄띄엄
       nextAt += Math.random() < 0.18 ? between(0.04, 0.22) : expo(1 / rate);
     }
@@ -163,7 +172,7 @@ const VinylFX = (() => {
 
   function applyOut(now) {
     if (!ctx) return;
-    const g = LEVELS[level] * vol;
+    const g = along(level, 0) * vol;
     if (now) out.gain.value = g;
     else out.gain.setTargetAtTime(g, ctx.currentTime, 0.05);
     if (level === 0 && ctx.state === 'running') ctx.suspend();
@@ -178,7 +187,7 @@ const VinylFX = (() => {
       if (level > 0 && ctx.state === 'suspended') ctx.resume().catch(() => {});
     },
     get level() { return level; },
-    setLevel(l) { level = l; applyOut(); },
+    setLevel(a) { level = Math.min(1, Math.max(0, Number(a) || 0)); applyOut(); },
     setVolume(v) { vol = v; applyOut(); },
     setNeedle(on, isLeadIn = false) { needle = on; leadIn = isLeadIn; },
     drop() { play(dropBuf, 1, 0, out, between(0.92, 1.08)); },

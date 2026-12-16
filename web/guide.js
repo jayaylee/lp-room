@@ -23,7 +23,7 @@ const GUIDE = {
   <li>레코드장의 LP 를 누르면 턴테이블에 올라가요. <b>▶</b> 또는 턴테이블의 <b>START</b> 로 재생</li>
   <li>트랙 목록에서 곡을 고르거나, <b>A·B·C</b> 탭으로 면을 바꿔요. 톤암이 그 곡 위치로 움직여요</li>
   <li><b>판 위를 클릭</b>하면 그 자리에 바늘을 내려요 (마우스를 올리면 곡과 시간이 보여요)</li>
-  <li>아래 버튼: 셔플 · 이전/다음 곡 · 한 곡 반복 · 볼륨 · <b>지지직 소리</b>(끔/은은하게/진하게)</li>
+  <li>아래 버튼: 셔플 · 이전/다음 곡 · 한 곡 반복 · 볼륨 · <b>잡음 노브</b>(위아래로 끌거나 스크롤해서 0~100%, 두 번 누르면 기본값)</li>
   <li>키보드: <kbd>Space</kbd> 재생/정지 · <kbd>←</kbd><kbd>→</kbd> 10초 이동 · <kbd>N</kbd>/<kbd>P</kbd> 다음/이전 곡</li>
   <li>LP 빼기: 레코드장 LP 에 마우스를 올리고 <b>×</b></li>
 </ul>
@@ -75,7 +75,7 @@ const GUIDE = {
   <li>Click an LP in your crate to put it on the turntable. Press <b>▶</b> or the turntable's <b>START</b>.</li>
   <li>Pick a track in the list, or switch sides with the <b>A · B · C</b> tabs. The tonearm moves to that track.</li>
   <li><b>Click the record</b> to drop the needle there (hover to see the track and time).</li>
-  <li>Buttons below: shuffle · previous/next · repeat one · volume · <b>crackle</b> (off/subtle/heavy).</li>
+  <li>Buttons below: shuffle · previous/next · repeat one · volume · <b>crackle knob</b> (drag up/down or scroll, 0–100%; double-click to reset).</li>
   <li>Keyboard: <kbd>Space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> 10 seconds · <kbd>N</kbd>/<kbd>P</kbd> next/previous track.</li>
   <li>Remove an LP: hover it in the crate and click <b>×</b>.</li>
 </ul>

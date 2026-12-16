@@ -102,7 +102,7 @@ Good to know:
 | Drop the needle anywhere | Click a groove on the spinning record |
 | Pick a track | Side tab (A/B/C/D) in the track list → click a track |
 | Shuffle LPs, repeat one, volume | Buttons in the control row |
-| Vinyl crackle | `Crackle` button next to volume: Off → Subtle → Heavy |
+| Vinyl crackle | **Crackle knob** next to volume: drag up/down, scroll, or use the arrow keys, from 0% (off) to 100%. 33% is the default (subtle); double-click to reset. |
 | Remove a record | Hover a jacket and click `✕` (or select it and press `Delete`) |
 | Add a single YouTube song | Paste a YouTube link into the search box |
 | Language | `한국어` / `English` button at the top right. Song, album and artist names show in **English, then the original language** (the Korean view shows **Korean, then English, then the original**), using MusicBrainz's Korean and English releases and aliases. Hover a name to see the original |
@@ -187,7 +187,7 @@ LP Room plays **only official recordings of the original**. If it isn't sure, it
 | `MusicBrainz is busy, retrying…` | The public database is busy and briefly refused the request. LP Room retries on its own; give it a few seconds. |
 | A track is skipped | No official recording could be confirmed. Without a key, adding a YouTube API key usually helps. |
 | No sound | Browsers need one click before they play audio. Click a record or ▶. Check the volume too. |
-| No crackle | Make sure `Crackle` isn't Off. Crackle plays only while the needle is on the record. |
+| No crackle | Make sure the crackle knob isn't at `Off` (0%). Crackle plays only while the needle is on the record. |
 | The key box keeps opening | That album can't be played without a key. Add one or try another album. |
 | Key error / quota exceeded | Delete and re-save the key, or wait for the daily reset. If the key is restricted, check `http://localhost:8770/*`. |
 | `Virtual LP (no vinyl release found)` | MusicBrainz has no vinyl release. Add a Discogs token to search Discogs too. |
@@ -210,6 +210,7 @@ LP Room plays **only official recordings of the original**. If it isn't sure, it
 ```
 youtube-lp-turntable/
 ├─ start.command · start.sh · start.bat   launchers (serve web/ at localhost:8770)
+├─ serve.py         local server (tells browsers not to mix in stale cached files)
 ├─ start-lan.command · start-lan.bat     launch and share on your network
 ├─ web/                                   LP Room (plain HTML/CSS/JS, no build step)
 │  ├─ index.html     page structure

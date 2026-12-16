@@ -8,7 +8,7 @@ if "%PORT%"=="" set PORT=8770
 set HOST=127.0.0.1
 if /i "%~1"=="lan" set HOST=0.0.0.0
 if /i "%~1"=="--lan" set HOST=0.0.0.0
-cd /d "%~dp0web"
+cd /d "%~dp0"
 
 where py >nul 2>nul && (set PY=py -3) || (
   where python >nul 2>nul && (set PY=python) || (
@@ -27,5 +27,5 @@ if "%HOST%"=="0.0.0.0" (
   echo.
 )
 start "" http://localhost:%PORT%
-%PY% -m http.server %PORT% --bind %HOST%
+%PY% serve.py %PORT% %HOST%
 pause

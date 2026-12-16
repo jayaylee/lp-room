@@ -71,7 +71,7 @@ for (const al of crate) {
 }
 // 재생목록 없이 이미 한 번 매칭을 끝낸 앨범도 Wikidata 를 한 번 확인할 수 있게
 for (const al of crate) if (al.kind === 'album' && !al.playlist && !al.wdAt) al.mapped = false;
-const settings = Object.assign({ vol: 80, shuffle: false, repeat: false, apiKey: '', noise: 1, lang: 'ko', discogsToken: '' }, LS.get('settings', {}));
+const settings = Object.assign({ vol: 80, shuffle: false, repeat: false, apiKey: '', noise: 0.33, lang: 'ko', discogsToken: '' }, LS.get('settings', {}));
 const saveCrate = () => LS.set('crate', crate);
 const saveSettings = () => LS.set('settings', settings);
 const findAlbum = (key) => crate.find((a) => a.key === key);
@@ -2698,21 +2698,59 @@ volEl.addEventListener('input', () => {
   saveSettings();
 });
 
-// LP 잡음 단계: 끔 → 은은하게 → 진하게
-const noiseName = () => t('noiseLevels')[settings.noise];
-const noiseBtn = $('#noise');
+// LP 잡음 세기 노브: 0(끔) ~ 100%. 0.33 = 예전 '은은하게', 0.6 = 예전 '진하게'
+const NOISE_DEFAULT = 0.33;
+// 예전 3단계(0·1·2) 설정 → 노브 값
+if (Number.isInteger(settings.noise) && settings.noise >= 1) settings.noise = [0, 0.33, 0.6][settings.noise] ?? NOISE_DEFAULT;
+const noiseKnob = $('#noise');
+const noiseText = (a) => (a <= 0 ? t('noiseOff') : `${Math.round(a * 100)}%`);
 function syncNoiseBtn() {
-  noiseBtn.dataset.level = String(settings.noise);
-  $('#noiseLabel').textContent = noiseName();
-  noiseBtn.setAttribute('aria-label', t('noiseAria', { l: noiseName() }));
+  const a = settings.noise;
+  noiseKnob.style.setProperty('--a', String(a));
+  noiseKnob.classList.toggle('off', a <= 0);
+  noiseKnob.setAttribute('aria-valuenow', String(Math.round(a * 100)));
+  noiseKnob.setAttribute('aria-valuetext', noiseText(a));
+  $('#noiseLabel').textContent = noiseText(a);
 }
-noiseBtn.addEventListener('click', () => {
-  settings.noise = (settings.noise + 1) % 3;
-  saveSettings();
+let noiseSaveTimer = 0;
+function setNoise(a) {
+  a = clamp(Math.round(a * 100) / 100, 0, 1);
+  if (a === settings.noise) return;
+  settings.noise = a;
   VinylFX.unlock();
-  VinylFX.setLevel(settings.noise);
+  VinylFX.setLevel(a);
   syncNoiseBtn();
-  toast(t('noiseToast', { l: noiseName() }));
+  clearTimeout(noiseSaveTimer);
+  noiseSaveTimer = setTimeout(saveSettings, 300);
+}
+// 끌기: 위·오른쪽으로 올리면 세게 (160px = 0~100%)
+noiseKnob.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  noiseKnob.focus();
+  noiseKnob.setPointerCapture(e.pointerId);
+  const x0 = e.clientX, y0 = e.clientY, a0 = settings.noise;
+  noiseKnob.classList.add('turning');
+  const move = (ev) => setNoise(a0 + ((ev.clientX - x0) - (ev.clientY - y0)) / 160);
+  const up = () => {
+    noiseKnob.classList.remove('turning');
+    noiseKnob.removeEventListener('pointermove', move);
+    noiseKnob.removeEventListener('pointerup', up);
+    noiseKnob.removeEventListener('pointercancel', up);
+  };
+  noiseKnob.addEventListener('pointermove', move);
+  noiseKnob.addEventListener('pointerup', up);
+  noiseKnob.addEventListener('pointercancel', up);
+});
+noiseKnob.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  setNoise(settings.noise + (e.deltaY < 0 ? 0.03 : -0.03));
+}, { passive: false });
+noiseKnob.addEventListener('dblclick', () => setNoise(NOISE_DEFAULT));
+noiseKnob.addEventListener('keydown', (e) => {
+  const step = { ArrowUp: 0.05, ArrowRight: 0.05, ArrowDown: -0.05, ArrowLeft: -0.05, PageUp: 0.2, PageDown: -0.2 }[e.key];
+  if (step != null) { e.preventDefault(); e.stopPropagation(); setNoise(settings.noise + step); }
+  else if (e.key === 'Home') { e.preventDefault(); setNoise(0); }
+  else if (e.key === 'End') { e.preventDefault(); setNoise(1); }
 });
 VinylFX.setLevel(settings.noise);
 VinylFX.setVolume(settings.vol / 100);
