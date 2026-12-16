@@ -2,6 +2,8 @@
 
 A web page for listening to YouTube music on an **LP turntable**. Search for an album and LP Room files its real LP in your crate: sides, jacket, label and vinyl color. Put it on the turntable and drop the needle to play the official audio from YouTube. The tonearm creeps inward track by track, and the record flips when a side ends.
 
+![LP Room in use: The Black Skirts' TEAM BABY spinning on the turntable, the NOW PLAYING jacket and crate on the right, and side A's track list below](docs/screenshot.webp)
+
 [한국어 안내 → README.md](README.md)
 
 - All you need is a **browser + Python 3**. Python only runs a tiny local web server.
