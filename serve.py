@@ -7,13 +7,38 @@ python -m http.server 와 같지만, 브라우저가 예전 파일(특히 style.
 import functools
 import http.server
 import os
+import re
 import sys
+import urllib.parse
+import urllib.request
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header('Cache-Control', 'no-cache')
         super().end_headers()
+
+    def do_GET(self):
+        # /yt-feed?list=재생목록ID → 유튜브 공개 재생목록 피드(RSS, 최대 15곡)를 대신 받아 줘요.
+        # 브라우저는 유튜브 피드를 직접 읽을 수 없어서(CORS) 여기서 전달만 해요. 아무것도 저장하지 않아요.
+        url = urllib.parse.urlsplit(self.path)
+        if url.path != '/yt-feed':
+            return super().do_GET()
+        pl = urllib.parse.parse_qs(url.query).get('list', [''])[0]
+        if not re.fullmatch(r'[\w-]{10,64}', pl):
+            return self.send_error(400)
+        try:
+            req = urllib.request.Request('https://www.youtube.com/feeds/videos.xml?playlist_id=' + pl,
+                                         headers={'User-Agent': 'LP-Room'})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                body = r.read(2_000_000)
+        except Exception:
+            return self.send_error(502)
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/xml; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
 
 def main():

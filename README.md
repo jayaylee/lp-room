@@ -211,7 +211,7 @@
 ```
 youtube-lp-turntable/
 ├─ start.command · start.sh · start.bat   실행 스크립트 (web/ 을 localhost:8770 으로)
-├─ serve.py         로컬 서버 (브라우저가 예전 파일을 캐시해 섞어 쓰지 않게)
+├─ serve.py         로컬 서버 (예전 파일 캐시 방지 + 유튜브 공개 재생목록 피드 전달)
 ├─ start-lan.command · start-lan.bat     같은 네트워크에 공유하며 실행
 ├─ web/                                   LP Room (빌드 없는 순수 HTML/CSS/JS)
 │  ├─ index.html     화면 구조

@@ -1934,6 +1934,47 @@ async function playlistViaPlayer(pl) {
     host.remove();
   }
 }
+// 공개 재생목록 피드(최대 15곡) — LP Room 서버(serve.py)가 전달해 줄 때만. 다른 서버면 조용히 건너뜀
+async function playlistViaFeed(pl) {
+  try {
+    const r = await fetch('yt-feed?list=' + encodeURIComponent(pl));
+    if (!r.ok) return null;
+    const doc = new DOMParser().parseFromString(await r.text(), 'application/xml');
+    const items = [...doc.getElementsByTagName('entry')].map((e) => ({
+      vid: (e.getElementsByTagName('yt:videoId')[0] || {}).textContent || '',
+      title: (e.getElementsByTagName('title')[0] || {}).textContent || '',
+      ch: ((e.getElementsByTagName('author')[0] || { getElementsByTagName: () => [] }).getElementsByTagName('name')[0] || {}).textContent || '',
+    })).filter((x) => x.vid && x.title);
+    return items.length ? items : null;
+  } catch { return null; }
+}
+// 이 영상을 다른 사이트(LP Room)에서 재생할 수 있나? 권리자가 막아 두면 오류 101/150
+async function embeddable(vid) {
+  if (!window.YT || !YT.Player) return true;
+  const host = document.createElement('div');
+  host.setAttribute('aria-hidden', 'true');
+  host.style.cssText = 'position:fixed;left:-10000px;top:0;width:200px;height:200px;pointer-events:none;opacity:0';
+  const el = document.createElement('div');
+  host.append(el);
+  document.body.append(host);
+  let p = null;
+  try {
+    return await new Promise((res) => {
+      p = new YT.Player(el, {
+        width: 200, height: 200, playerVars: { origin: location.origin },
+        events: {
+          onReady: () => { p.mute(); p.loadVideoById(vid); },
+          onError: (e) => res(!(e.data === 101 || e.data === 150 || e.data === 100)),
+          onStateChange: (e) => { if (e.data === 1) res(true); },
+        },
+      });
+      setTimeout(() => res(true), 9000);
+    });
+  } finally {
+    try { if (p && p.destroy) p.destroy(); } catch { /* 이미 사라짐 */ }
+    host.remove();
+  }
+}
 async function oembedMeta(id) {
   try {
     const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id));
@@ -2312,6 +2353,12 @@ async function addAlbumFromPlaylist(list) {
     let items = null;
     if (settings.apiKey) items = await playlistItemsApi(list).catch(() => null);
     if (!items || !items.length) items = await playlistViaPlayer(list);
+    if (!items || !items.length) {
+      // 플레이어가 못 읽는 재생목록은 보통 권리자가 외부 재생을 막아 둔 앨범이에요 → 피드로 확인
+      const feed = await playlistViaFeed(list);
+      if (feed && !(await embeddable(feed[0].vid))) { toast(t('plNoEmbed', { a: cleanAlbumTitle(meta.title) || '' }), 10000); return; }
+      items = feed;
+    }
     if (!items || !items.length) { toast(t('plUnreadable')); return; }
     const title = cleanAlbumTitle(meta.title);
     const artists = playlistArtists(items, meta.author);

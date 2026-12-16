@@ -211,7 +211,7 @@ LP Room plays **only official recordings of the original**. If it isn't sure, it
 ```
 youtube-lp-turntable/
 ├─ start.command · start.sh · start.bat   launchers (serve web/ at localhost:8770)
-├─ serve.py         local server (tells browsers not to mix in stale cached files)
+├─ serve.py         local server (no stale cached files; relays public YouTube playlist feeds)
 ├─ start-lan.command · start-lan.bat     launch and share on your network
 ├─ web/                                   LP Room (plain HTML/CSS/JS, no build step)
 │  ├─ index.html     page structure
