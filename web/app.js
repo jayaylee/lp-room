@@ -386,7 +386,7 @@ function arcText(g, text, r, size, weight = 600) {
 }
 async function designLabel(al, s) {
   const side = al.sides[s] || al.sides[0];
-  const key = `${al.key}|${s}|${al.cover || ''}|${side.tracks.map((x) => x.title).join('/')}`;
+  const key = `${al.key}|${s}|${al.cover || ''}|${LANG}|${side.tracks.map((x) => dTitle(x)).join('/')}`;
   if (designCache.has(key)) return designCache.get(key);
   const img = await coverSquare(al);
   const pal = paletteOf(img, hashHue(al.title || al.key));
@@ -430,17 +430,17 @@ async function designLabel(al, s) {
   const chord = (y) => 2 * Math.sqrt(Math.max(0, R * R - y * y)) * 0.8;
   let y = R * 0.27;
   g.fillStyle = ink;
-  const titleText = fitFont(g, (al.title || '').toUpperCase(), chord(y) * 0.92, R * 0.115, R * 0.06, 800);
+  const titleText = fitFont(g, dAlbum(al).toUpperCase(), chord(y) * 0.92, R * 0.115, R * 0.06, 800);
   g.fillText(titleText, 0, y);
   y += R * 0.115;
   g.fillStyle = inkSoft;
-  g.fillText(fitFont(g, al.artist || '', chord(y) * 0.9, R * 0.075, R * 0.05, 600), 0, y);
+  g.fillText(fitFont(g, dArtist(al), chord(y) * 0.9, R * 0.075, R * 0.05, 600), 0, y);
   // 이 면의 곡 목록(공간이 되는 만큼)
   y += R * 0.1;
   g.fillStyle = ink;
   const fs = R * (side.tracks.length > 6 ? 0.045 : 0.052);
   g.font = `500 ${fs}px ${LABEL_FONT}`;
-  const items = side.tracks.map((tr) => `${tr.n} ${tr.title}`);
+  const items = side.tracks.map((tr) => `${tr.n} ${dTitle(tr)}`);
   let line = '';
   const lines = [];
   for (const it of items) {
@@ -617,10 +617,11 @@ function renderNow() {
   } else {
     const side = al.sides[cur.side] || al.sides[0];
     const tr = side.tracks[shownTrack()] || side.tracks[0];
-    $('#nowTitle').textContent = (tr && tr.title) || al.title || t('loadingTitle');
+    $('#nowTitle').textContent = dTitle(tr) || dAlbum(al) || t('loadingTitle');
+    $('#nowTitle').title = origTip(dTitle(tr), tr && tr.title);
     $('#nowArtist').textContent = al.kind === 'single'
       ? al.artist || ' '
-      : `${al.artist} · ${al.title} · ${t('sideTrack', { side: side.name, n: tr ? tr.n : '' })}`;
+      : `${dArtist(al)} · ${dAlbum(al)} · ${t('sideTrack', { side: side.name, n: tr ? tr.n : '' })}`;
   }
   updateDocTitle();
   renderSource();
@@ -646,9 +647,10 @@ function renderJacket() {
   const al = curAlbum();
   const jacket = $('#npJacket');
   const img = $('#npCover');
-  $('#npTitle').textContent = al ? al.title || t('loadingTitle') : '\u00a0';
+  $('#npTitle').textContent = al ? dAlbum(al) || t('loadingTitle') : '\u00a0';
+  $('#npTitle').title = al ? origTip(dAlbum(al), al.title) : '';
   $('#npSub').textContent = al
-    ? [al.artist, al.year, al.kind === 'single' ? t('single') : al.real ? (al.discs > 1 ? `${al.discs}LP` : 'LP') : t('virtualLp')].filter(Boolean).join(' · ')
+    ? [dArtist(al), al.year, al.kind === 'single' ? t('single') : al.real ? (al.discs > 1 ? `${al.discs}LP` : 'LP') : t('virtualLp')].filter(Boolean).join(' · ')
     : '\u00a0';
   const key = al ? al.key : null;
   if (key === npKey) return;
@@ -678,7 +680,7 @@ function renderJacket() {
 function updateDocTitle() {
   const al = curAlbum();
   const tr = al && al.sides[cur.side] && al.sides[cur.side].tracks[shownTrack()];
-  document.title = al ? `${desired.playing ? '▶ ' : ''}${(tr && tr.title) || al.title} · LP Room` : 'LP Room';
+  document.title = al ? `${desired.playing ? '▶ ' : ''}${dTitle(tr) || dAlbum(al)} · LP Room` : 'LP Room';
 }
 
 // 트랙 리스트 패널
@@ -690,9 +692,11 @@ function renderTracks() {
   box.hidden = false;
   if (viewSide >= al.sides.length) viewSide = 0;
   $('#tracksCover').src = al.cover || '';
-  $('#tracksTitle').textContent = al.title;
+  $('#tracksTitle').textContent = dAlbum(al);
+  $('#tracksTitle').title = origTip(dAlbum(al), al.title);
+  localizeAndRender(al);
   const kind = al.real ? t('realLpInfo', { lp: al.discs > 1 ? `${al.discs}LP` : 'LP', sides: al.sides.length }) + (al.src === 'discogs' ? ' · Discogs' : '') : t('virtualLpInfo');
-  $('#tracksSub').textContent = `${al.artist}${al.year ? ' · ' + al.year : ''} · ${kind}`;
+  $('#tracksSub').textContent = `${dArtist(al)}${al.year ? ' · ' + al.year : ''} · ${kind}`;
   const tabs = al.sides.map((sd, i) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -713,7 +717,8 @@ function renderTracks() {
     if (tr.bad) li.classList.add('bad');
     if (tr.via === 'rerec') { li.classList.add('rerec'); li.title = t('rerecTitle'); }
     const n = document.createElement('span'); n.className = 'tn'; n.textContent = tr.n;
-    const t = document.createElement('span'); t.className = 'tt-name'; t.textContent = tr.title;
+    const t = document.createElement('span'); t.className = 'tt-name'; t.textContent = dTitle(tr);
+    if (dTitle(tr) !== tr.title) t.title = tr.title;
     const l = document.createElement('span'); l.className = 'tl'; l.textContent = tr.len ? fmt(tr.len / 1000) : '';
     li.append(n, t, l);
     li.addEventListener('click', () => selectTrack(viewSide, i, 0));
@@ -802,8 +807,8 @@ function onPlayerError(e) {
   saveCrate();
   renderTracks();
   toast(e.data === 101 || e.data === 150
-    ? t('embedBlocked', { t: tr.title })
-    : t('cantPlay', { t: tr.title }));
+    ? t('embedBlocked', { t: dTitle(tr) })
+    : t('cantPlay', { t: dTitle(tr) }));
   setTimeout(() => advance(), 500);
 }
 
@@ -1626,7 +1631,8 @@ const decodeHtml = (s) => new DOMParser().parseFromString(String(s || ''), 'text
 const normTitle = (s) => String(s || '').normalize('NFKC').toLowerCase()
   .replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\b(feat|ft)\b\.?.*$/, ' ').replace(/[^\p{L}\p{N}]+/gu, '');
 const normFull = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-const trackMatch = (tr, s) => titleMatch(tr.title, s) || (!!tr.alt && titleMatch(tr.alt, s));
+const trackMatch = (tr, s) => titleMatch(tr.title, s) || (!!tr.alt && titleMatch(tr.alt, s))
+  || (!!(tr.loc && tr.loc.en) && titleMatch(tr.loc.en, s)) || (!!(tr.loc && tr.loc.ko) && titleMatch(tr.loc.ko, s));
 const titleMatch = (a, b) => {
   const x = normTitle(a), y = normTitle(b), xf = normFull(a), yf = normFull(b);
   if (!x || !y) return false;
@@ -1651,11 +1657,11 @@ async function ensureVid(al, s, ti) {
       toast(t('needKeyToast'));
       return 'nokey';
     }
-    toast(t('trackNotFound', { t: tr.title }));
+    toast(t('trackNotFound', { t: dTitle(tr) }));
     return false;
   }
   // 며칠 안에 이미 찾아봤는데 없던 곡은 다시 검색하지 않음(검색 한도 아끼기)
-  if (tr.nf && Date.now() - tr.nf < NOT_FOUND_TTL) { toast(t('trackNotFound', { t: tr.title })); return false; }
+  if (tr.nf && Date.now() - tr.nf < NOT_FOUND_TTL) { toast(t('trackNotFound', { t: dTitle(tr) })); return false; }
   try {
     const hit = await searchTrackApi(al, tr);
     if (hit) { Object.assign(tr, hit); delete tr.nf; saveCrate(); return true; }
@@ -1665,11 +1671,97 @@ async function ensureVid(al, s, ti) {
   }
   tr.nf = Date.now();
   saveCrate();
-  toast(t('trackNotFound', { t: tr.title }));
+  toast(t('trackNotFound', { t: dTitle(tr) }));
   return false;
 }
 
 // 아티스트의 다른 표기(예: 검정치마 ↔ The Black Skirts). YouTube Music 채널명·곡명이 영어일 때가 많아서
+// ───────────────────────── 제목 언어: 한국어 → 영어 → 원래 언어 ─────────────────────────
+// MusicBrainz 의 같은 앨범 다른 발매반(한국반·영어반)과 별칭에서 한국어·영어 제목을 가져와요. 키 없음
+//   al.loc / al.aloc / tr.loc = { ko, en }  (원래 제목 al.title · tr.title 은 그대로 두고 매칭에도 써요)
+const latin = (x) => /[a-z]/i.test(x || '') && !/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(x || '');
+const hangul = (x) => /[\uac00-\ud7af]/.test(x || '');
+function pickLang(loc, orig, extraEn) {
+  if (LANG === 'ko' && hangul(orig)) return orig;
+  for (const k of LANG === 'ko' ? ['ko', 'en'] : ['en']) {
+    if (k === 'en' && latin(orig)) return orig; // 원래 영어면 그대로
+    if (loc && loc[k]) return loc[k];
+    if (k === 'en' && latin(extraEn)) return extraEn;
+  }
+  return orig;
+}
+const dTitle = (tr) => (tr ? pickLang(tr.loc, tr.title, tr.alt) : '');
+const dAlbum = (al) => (al ? pickLang(al.loc, al.title) : '');
+const dArtist = (al) => (al ? pickLang(al.aloc, al.artist) : '');
+// 원래 제목이 다를 때 마우스를 올리면 보이도록
+const origTip = (shown, orig) => (shown && orig && shown !== orig ? orig : '');
+
+const LOC_VER = 1;
+const localizing = new Map();
+function localize(al) {
+  if (!al || al.kind !== 'album' || !al.rg || al.locVer === LOC_VER) return Promise.resolve();
+  if (!localizing.has(al.key)) localizing.set(al.key, doLocalize(al).finally(() => localizing.delete(al.key)));
+  return localizing.get(al.key);
+}
+async function doLocalize(al) {
+  const all = al.sides.flatMap((sd) => sd.tracks);
+  const aliasOf = (list, loc) => {
+    const xs = (list || []).filter((x) => (x.locale || '').startsWith(loc));
+    return (xs.find((x) => x.primary) || xs[0] || {}).name || '';
+  };
+  try {
+    // 앨범 제목: 릴리스 그룹 별칭(ko·en)
+    const rg = await mb(`release-group/${al.rg}`, { inc: 'aliases+artist-credits' });
+    al.loc = { ko: aliasOf(rg.aliases, 'ko'), en: aliasOf(rg.aliases, 'en') };
+    // 아티스트: 별칭(ko·en)
+    const arid = al.arid || (rg['artist-credit'] && rg['artist-credit'][0] && rg['artist-credit'][0].artist.id);
+    if (arid) {
+      al.arid = arid;
+      const a = await mb(`artist/${arid}`, { inc: 'aliases' });
+      al.aloc = { ko: aliasOf(a.aliases, 'ko'), en: aliasOf(a.aliases, 'en') };
+    }
+    // 곡 제목: 같은 앨범의 한국어반·영어반(곡 수가 같고 길이가 맞는 것)
+    const rel = await mb('release', { 'release-group': al.rg, limit: '100' });
+    const rels = (rel.releases || []).filter((r) => r.id !== al.release);
+    const lang = (r) => (r['text-representation'] || {}).language || '';
+    const script = (r) => (r['text-representation'] || {}).script || '';
+    const cands = {
+      ko: rels.filter((r) => lang(r) === 'kor' || (r.country === 'KR' && /Kore|Hang/.test(script(r)))),
+      en: rels.filter((r) => lang(r) === 'eng' && (!script(r) || script(r) === 'Latn'))
+        .sort((x, y) => (y.country === 'XW') - (x.country === 'XW')), // 디지털 발매(XW) = 스트리밍 제목과 같음
+    };
+    for (const k of ['ko', 'en']) {
+      const c0 = cands[k][0];
+      if (!al.loc[k] && c0 && (k === 'ko' ? hangul(c0.title) : latin(c0.title))) al.loc[k] = c0.title;
+      for (const r of cands[k].slice(0, 2)) {
+        const full = await mb(`release/${r.id}`, { inc: 'recordings' });
+        const ts = (full.media || []).flatMap((m) => m.tracks || []);
+        if (ts.length !== all.length) continue;
+        const lens = all.map((tr, i) => [tr.len, ts[i].length || (ts[i].recording && ts[i].recording.length) || 0]).filter(([a, b]) => a && b);
+        if (lens.length && lens.filter(([a, b]) => Math.abs(a - b) <= 5000).length < lens.length * 0.7) continue;
+        all.forEach((tr, i) => {
+          const v = ts[i].title || (ts[i].recording && ts[i].recording.title) || '';
+          if (!v || normFull(v) === normFull(tr.title) || (k === 'ko' ? !hangul(v) : !latin(v))) return;
+          tr.loc = Object.assign(tr.loc || {}, { [k]: v });
+        });
+        break;
+      }
+    }
+    al.locVer = LOC_VER;
+    saveCrate();
+  } catch { /* 다음에 다시 시도 */ }
+}
+// 제목을 받아 오면 화면 다시 그리기
+function localizeAndRender(al) {
+  if (!al || al.kind !== 'album' || al.locVer === LOC_VER) return;
+  localize(al).then(() => {
+    if (al.locVer !== LOC_VER) return;
+    designCache.clear();
+    renderCrate(); renderNow(); renderTracks();
+    if (curAlbum() === al) setLabel(al, cur.side);
+  });
+}
+
 async function artistNames(al) {
   if (al.names && al.names.length) return al.names;
   const names = new Set([al.artist]);
@@ -1715,7 +1807,7 @@ async function wikidataPlaylist(al) {
 
 // 앨범 재생목록 찾는 순서(앞의 셋은 키도 검색 한도도 안 씀)
 //   MusicBrainz 에 연결된 링크 → 사용자가 붙여넣은 링크 → Wikidata → (키가 있으면) 유튜브 검색
-async function mapAlbum(al) {
+async function mapAlbum(al, given = null) {
   let pl = al.playlist;
   if (!pl) {
     const wd = await wikidataPlaylist(al);
@@ -1726,11 +1818,13 @@ async function mapAlbum(al) {
   // 공식 앨범 재생목록(OLAK5uy_)이 MusicBrainz·사용자·Wikidata 에서 왔으면 믿을 수 있음
   const trusted = al.plMb || ((al.plUser || al.plWd) && /^OLAK5uy_/.test(pl));
   al.playlist = pl;
-  let items = null;
-  if (settings.apiKey) items = await playlistItemsApi(pl).catch(() => null);
+  let items = given;
+  if (!items && settings.apiKey) items = await playlistItemsApi(pl).catch(() => null);
   if (!items || !items.length) items = await playlistViaPlayer(pl);
   // 비었거나 지워진 재생목록(Wikidata 정보가 낡은 경우 등)은 잊고 다음 방법으로
   if (!items || !items.length) { if (!al.plMb) { al.playlist = null; al.plWd = false; } return; }
+  // 재생목록 제목이 다른 언어일 수 있으니(예: 일본어 LP ↔ 영어 재생목록) 한국어·영어 제목을 먼저 받아 둠
+  await localize(al);
   // 재생목록 영상들이 정말 이 아티스트 것인지(검색으로 찾은 재생목록만) 한 번 더 확인
   if (!trusted) {
     const names = await artistNames(al);
@@ -1741,18 +1835,38 @@ async function mapAlbum(al) {
 }
 
 // API 키 없이: 플레이어에 재생목록을 올려 영상 ID 순서를 받고, 제목은 oEmbed 로
+//   음악을 틀고 있는 플레이어는 건드리지 않도록, 읽을 때마다 화면 밖에 따로 만든 플레이어를 써요
 async function playlistViaPlayer(pl) {
-  if (!playerReady) return null;
-  player.cuePlaylist({ list: pl, listType: 'playlist' });
-  for (let i = 0; i < 40; i++) {
-    await sleep(200);
-    const ids = player.getPlaylist && player.getPlaylist();
-    if (ids && ids.length) {
-      const meta = await Promise.all(ids.map((id) => oembedMeta(id)));
-      return ids.map((id, k) => ({ vid: id, title: meta[k].title, ch: meta[k].author }));
+  if (!window.YT || !YT.Player) return null;
+  const host = document.createElement('div');
+  host.setAttribute('aria-hidden', 'true');
+  host.style.cssText = 'position:fixed;left:-10000px;top:0;width:200px;height:200px;pointer-events:none;opacity:0';
+  const el = document.createElement('div');
+  host.append(el);
+  document.body.append(host);
+  let p = null;
+  try {
+    p = await new Promise((res) => {
+      const pp = new YT.Player(el, { width: 200, height: 200, playerVars: { origin: location.origin }, events: { onReady: () => res(pp) } });
+      setTimeout(() => res(null), 12000);
+    });
+    if (!p) return null;
+    if (p.mute) p.mute();
+    p.cuePlaylist({ list: pl, listType: 'playlist' });
+    for (let i = 0; i < 50; i++) {
+      await sleep(200);
+      const ids = p.getPlaylist && p.getPlaylist();
+      if (ids && ids.length) {
+        const meta = await Promise.all(ids.map((id) => oembedMeta(id)));
+        return ids.map((id, k) => ({ vid: id, title: meta[k].title, ch: meta[k].author }))
+          .filter((x) => x.title); // 지워졌거나 비공개인 영상은 제목이 없음
+      }
     }
+    return null;
+  } finally {
+    try { if (p && p.destroy) p.destroy(); } catch { /* 이미 사라짐 */ }
+    host.remove();
   }
-  return null;
 }
 async function oembedMeta(id) {
   try {
@@ -1993,31 +2107,130 @@ function matchTracks(al, items, trusted = false) {
 
 // ───────────────────────── 유튜브 링크 → 싱글 ─────────────────────────
 // 유튜브 뮤직 앨범 링크(…list=OLAK5uy_…)를 붙여넣으면 턴테이블 위 앨범에 연결 — 키 없이, 검색 한도도 안 씀
-async function linkAlbumPlaylist(list) {
-  const al = curAlbum();
-  if (!al || al.kind !== 'album') { toast(t('linkNeedAlbum')); return; }
-  al.playlist = list;
-  al.plUser = true;
-  al.plMb = false;
-  const playingNow = !!(desired.playing && cur.vid);
-  al.sides.forEach((sd, si) => sd.tracks.forEach((tr, ti) => {
-    if (playingNow && si === cur.side && ti === cur.track) return; // 지금 나오는 곡은 그대로
-    delete tr.vid; delete tr.via; delete tr.ch; delete tr.bad; delete tr.nf;
-  }));
-  al.mapped = false;
-  saveCrate();
-  renderTracks();
-  // 키가 없으면 플레이어로 재생목록을 읽어야 해서, 재생 중이면 다음 곡으로 넘어갈 때 연결
-  if (playingNow && !settings.apiKey) { toast(t('linkLater', { a: al.title })); return; }
-  toast(t('linking'));
-  try { await mapAlbum(al); } catch (e) { if (e instanceof ApiError) toast(e.message); }
-  al.mapped = true;
-  saveCrate();
-  renderTracks();
-  const all = al.sides.flatMap((sd) => sd.tracks);
-  const n = all.filter((x) => x.vid).length;
-  if (!n) { al.playlist = null; al.plUser = false; al.mapped = false; saveCrate(); } // 맞지 않는 링크는 잊음
-  toast(n ? t('linked', { n, total: all.length }) : t('linkNoMatch'));
+// 붙여넣은 유튜브(뮤직) 앨범 재생목록 → 그 앨범을 레코드장에 담고 음원까지 연결
+//   재생목록 이름·채널로 MusicBrainz 에서 앨범을 찾아 실제 LP 정보로 담고, 못 찾으면 재생목록 그대로 가상 LP 로
+async function playlistMeta(list) {
+  try {
+    const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/playlist?list=' + list));
+    if (r.ok) { const j = await r.json(); return { title: j.title || '', author: j.author_name || '' }; }
+  } catch { /* 이름 없이 진행 */ }
+  return { title: '', author: '' };
+}
+const cleanAlbumTitle = (x) => String(x || '')
+  .replace(/^(album|full album|앨범)\s*[-–:]\s*/i, '')
+  .replace(/\s*[[(](full album|official audio|audio|playlist|전곡|앨범 전곡)[\])]\s*/gi, ' ')
+  .trim();
+function playlistArtists(items, author) {
+  const count = new Map();
+  for (const it of items) {
+    const ch = String(it.ch || '').replace(/\s*-\s*Topic$/i, '').replace(/VEVO$/i, '').trim();
+    if (ch) count.set(ch, (count.get(ch) || 0) + 1);
+  }
+  const out = [...count.entries()].sort((x, y) => y[1] - x[1]).map((x) => x[0]);
+  if (author && !out.includes(author)) out.push(author);
+  return out.slice(0, 3);
+}
+const luceneQ = (x) => '"' + String(x).replace(/["\\]/g, ' ').trim() + '"';
+async function findAlbumForPlaylist(title, artists, n) {
+  if (!title) return null;
+  for (const artist of artists.slice(0, 2)) {
+    let j;
+    try { j = await mb('release', { query: `release:${luceneQ(title)} AND artist:${luceneQ(artist)}`, limit: '15' }); } catch { continue; }
+    const rels = (j.releases || []).filter((r) => r.score >= 80 && r['release-group']
+      && titleMatch(title, r.title) && isArtist(creditName(r['artist-credit']), [artist]));
+    if (!rels.length) continue;
+    // 곡 수가 같은 발매반을 먼저
+    rels.sort((x, y) => (Math.abs((x['track-count'] || 0) - n) - Math.abs((y['track-count'] || 0) - n)) || y.score - x.score);
+    const r = rels[0];
+    const g = r['release-group'];
+    const ac = r['artist-credit'] || [];
+    return {
+      rg: g.id, title: g.title || r.title, artist: creditName(ac),
+      arid: (ac[0] && ac[0].artist && ac[0].artist.id) || '',
+      year: String(r.date || '').slice(0, 4), type: g['primary-type'] || '',
+    };
+  }
+  return null;
+}
+function albumFromPlaylist(list, title, artist, items) {
+  const strip = (x) => x.replace(new RegExp('^' + artist.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[-–]\\s*', 'i'), '').trim();
+  const sides = buildSides([{ tracks: items.map((x, i) => ({ number: String(i + 1), title: strip(x.title), length: (x.dur || 0) * 1000 })) }], false);
+  let k = 0;
+  for (const sd of sides) for (const tr of sd.tracks) { const it = items[k++]; Object.assign(tr, { vid: it.vid, via: 'album', ch: it.ch || '' }); }
+  return {
+    key: 'yt:' + list, kind: 'album', title: title || strip(items[0].title), artist, year: '', type: 'Album', matchVer: 4,
+    cover: `https://i.ytimg.com/vi/${items[0].vid}/mqdefault.jpg`, vinyl: { color: '#0e0e0e' },
+    real: false, src: 'youtube', discs: Math.max(1, Math.ceil(sides.length / 2)), labels: sides.map(() => null), sides,
+    playlist: list, plUser: true, plMb: false, mapped: true, locVer: LOC_VER,
+  };
+}
+const pastingLists = new Set();
+async function addAlbumFromPlaylist(list) {
+  if (pastingLists.has(list)) return;
+  pastingLists.add(list);
+  try {
+    toast(t('plReading'));
+    const meta = await playlistMeta(list);
+    let items = null;
+    if (settings.apiKey) items = await playlistItemsApi(list).catch(() => null);
+    if (!items || !items.length) items = await playlistViaPlayer(list);
+    if (!items || !items.length) { toast(t('plUnreadable')); return; }
+    const title = cleanAlbumTitle(meta.title);
+    const artists = playlistArtists(items, meta.author);
+
+    // 이미 담아 둔 앨범이면 그 앨범에, 아니면 MusicBrainz 에서 찾아 새로 담기
+    let al = crate.find((a) => a.playlist === list) || null;
+    let added = false;
+    if (!al) {
+      const found = await findAlbumForPlaylist(title, artists, items.length);
+      if (found) {
+        al = findAlbum('mb:' + found.rg);
+        if (!al) {
+          toast(t('plFound', { a: found.title }));
+          resultMap.set(found.rg, found);
+          al = await resolveAlbum(found);
+          added = true;
+        }
+      }
+    }
+    if (al) {
+      // 재생목록 연결(지금 나오는 곡은 그대로 두고)
+      const playingIt = desired.playing && cur.key === al.key;
+      al.sides.forEach((sd, si) => sd.tracks.forEach((tr, ti) => {
+        if (playingIt && si === cur.side && ti === cur.track) return;
+        delete tr.vid; delete tr.via; delete tr.ch; delete tr.bad; delete tr.nf;
+      }));
+      Object.assign(al, { playlist: list, plUser: true, plMb: false, plWd: false });
+      await mapAlbum(al, items);
+      al.mapped = true;
+      const all = al.sides.flatMap((sd) => sd.tracks);
+      if (!all.some((x) => x.vid)) {
+        // 앨범은 찾았지만 곡이 하나도 안 맞으면: 새로 담은 경우엔 재생목록 그대로의 LP 로
+        if (!added) { al.playlist = null; al.plUser = false; al.mapped = false; saveCrate(); toast(t('linkNoMatch')); return; }
+        al = null;
+      }
+    }
+    if (!al) {
+      al = albumFromPlaylist(list, title, artists[0] || meta.author || '', items);
+      added = !findAlbum(al.key);
+      if (!added) al = findAlbum(al.key);
+    }
+    if (added) crate.unshift(al);
+    saveCrate();
+    renderCrate();
+    if (!curAlbum()) selectAlbum(al.key, { play: false });
+    else if (curAlbum() === al) { renderTracks(); renderNow(); }
+    const all = al.sides.flatMap((sd) => sd.tracks);
+    const n = all.filter((x) => x.vid).length;
+    toast(added
+      ? t('plAdded', { a: dAlbum(al), n, total: all.length, real: al.real })
+      : t('linked', { n, total: all.length }));
+    localizeAndRender(al);
+  } catch (e) {
+    toast(e instanceof ApiError ? e.message : t('plUnreadable'));
+  } finally {
+    pastingLists.delete(list);
+  }
 }
 
 function parseYouTube(text) {
@@ -2133,8 +2346,8 @@ function crateSleeve(al) {
   const L = al.labels && al.labels.find((x) => x && x.src);
   const s = sleeveBase({
     key: al.key,
-    title: al.title,
-    sub: `${al.artist || ''}${al.year ? ' · ' + al.year : ''}`,
+    title: al.kind === 'album' ? dAlbum(al) : al.title,
+    sub: `${(al.kind === 'album' ? dArtist(al) : al.artist) || ''}${al.year ? ' · ' + al.year : ''}`,
     cover: al.cover,
     badges: albumBadges(al),
     vinylColor: al.vinyl && !al.vinyl.clear ? al.vinyl.color : null,
@@ -2144,7 +2357,7 @@ function crateSleeve(al) {
   const del = el('button', 'del', '✕');
   del.type = 'button';
   del.title = t('removeTitle');
-  del.setAttribute('aria-label', t('removeAria', { t: al.title }));
+  del.setAttribute('aria-label', t('removeAria', { t: dAlbum(al) }));
   $('.jacket', s).append(del);
   if (al.sides.every((sd) => sd.tracks.every((t) => t.bad))) s.classList.add('bad');
   return s;
@@ -2174,7 +2387,7 @@ function removeAlbum(key) {
   renderCrate();
   if (!resultsEl.hidden) renderResults();
   reconcile();
-  toast(t('removed', { t: al.title }));
+  toast(t('removed', { t: dAlbum(al) }));
 }
 
 sleevesEl.addEventListener('click', (e) => {
@@ -2210,7 +2423,7 @@ $('#addForm').addEventListener('submit', (e) => {
   const links = tokens.map(parseYouTube).filter(Boolean);
   if (links.length) {
     for (const l of links) {
-      if (l.playlist) linkAlbumPlaylist(l.list);
+      if (l.playlist) addAlbumFromPlaylist(l.list);
       else addSingle(l.id);
     }
     addInput.value = '';
@@ -2536,7 +2749,7 @@ disc.addEventListener('mousemove', (e) => {
   needleTip.hidden = false;
   needleTip.style.left = `${e.clientX - fr.left}px`;
   needleTip.style.top = `${e.clientY - fr.top}px`;
-  needleTip.textContent = `${tr.n} ${tr.title} · ${fmt((f * trackLen(tr)) / 1000)}`;
+  needleTip.textContent = `${tr.n} ${dTitle(tr)} · ${fmt((f * trackLen(tr)) / 1000)}`;
 });
 disc.addEventListener('mouseleave', () => { needleTip.hidden = true; });
 disc.addEventListener('click', (e) => {

@@ -66,7 +66,7 @@ To stop, press `Ctrl+C` in the launcher window or close it.
    - `LP` / `2LP` badge: the album really came out on vinyl. `Virtual LP`: no vinyl release was found, so sides are split by length.
 4. Use the A/B tabs in the track list to jump to a track. The needle lands in the groove where that track starts.
 5. Some albums don't connect to audio right away. Then either:
-   - **Paste the YouTube Music album link (no key, recommended).** With the album on the turntable, open it in YouTube Music → **Share → Copy link**, and paste it into the search box. The 🔗 button in the track list header shows the same tip. The whole album links to official audio at once, using no search quota.
+   - **Paste a YouTube Music album link (no key, recommended).** In YouTube Music or YouTube, open an album playlist → **Share → Copy link**, and paste it into the search box. LP Room finds the album, **adds it to the crate**, and links all its tracks at once. If the album is already in the crate, the link goes to it, and whatever is playing keeps playing. The 🔗 button in the track list header shows the same tip. No search quota is used.
    - **Add a YouTube API key** so each track is found automatically. See [API keys](#api-keys-optional).
 
 ---
@@ -84,7 +84,7 @@ To stop, press `Ctrl+C` in the launcher window or close it.
 | Vinyl crackle | `Crackle` button next to volume: Off → Subtle → Heavy |
 | Remove a record | Hover a jacket and click `✕` (or select it and press `Delete`) |
 | Add a single YouTube song | Paste a YouTube link into the search box |
-| Language | `한국어` / `English` button at the top right |
+| Language | `한국어` / `English` button at the top right. Song, album and artist names show in **English, then the original language** (the Korean view shows **Korean, then English, then the original**), using MusicBrainz's Korean and English releases and aliases. Hover a name to see the original |
 
 What the turntable does:
 
