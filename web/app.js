@@ -44,18 +44,18 @@ function makeSingle(vid, title = '', artist = '') {
   };
 }
 
-const SEED = [
-  ['v7bnOxV4jAc', 'LILAC (라일락)', 'IU (아이유)'],
-  ['11cta61wi0g', 'Hype Boy', 'NewJeans (뉴진스)'],
-  ['gdZLi9oWNZg', 'Dynamite', 'BTS (방탄소년단)'],
-  ['7maJOI3QMu0', 'River Flows in You', 'Yiruma (이루마)'],
-  ['fJ9rUzIMcZQ', 'Bohemian Rhapsody', 'Queen'],
-  ['4NRXx6U8ABQ', 'Blinding Lights', 'The Weeknd'],
-];
+// 예전 버전이 처음에 넣어 주던 예시 싱글들(한 번만 지움)
+const OLD_SEEDS = ['v7bnOxV4jAc', '11cta61wi0g', 'gdZLi9oWNZg', '7maJOI3QMu0', 'fJ9rUzIMcZQ', '4NRXx6U8ABQ'].map((v) => 'yt:' + v);
 
+// 레코드장은 빈 채로 시작
 function loadCrate() {
-  const raw = LS.get('crate', null);
-  if (!raw) return SEED.map(([v, t, a]) => makeSingle(v, t, a));
+  let raw = LS.get('crate', null);
+  if (!raw) return [];
+  if (!LS.get('seedsRemoved', false)) {
+    raw = raw.filter((r) => !OLD_SEEDS.includes(r.key || 'yt:' + r.id));
+    LS.set('seedsRemoved', true);
+    LS.set('crate', raw);
+  }
   // 예전 형식({id,title,artist}) → 싱글 판으로 변환
   return raw.map((r) => (r.key ? r : Object.assign(makeSingle(r.id, r.title, r.artist), { pending: false })));
 }
@@ -71,7 +71,7 @@ for (const al of crate) {
 }
 // 재생목록 없이 이미 한 번 매칭을 끝낸 앨범도 Wikidata 를 한 번 확인할 수 있게
 for (const al of crate) if (al.kind === 'album' && !al.playlist && !al.wdAt) al.mapped = false;
-const settings = Object.assign({ vol: 80, shuffle: false, repeat: false, apiKey: '', noise: 1, lang: 'en', discogsToken: '' }, LS.get('settings', {}));
+const settings = Object.assign({ vol: 80, shuffle: false, repeat: false, apiKey: '', noise: 1, lang: 'ko', discogsToken: '' }, LS.get('settings', {}));
 const saveCrate = () => LS.set('crate', crate);
 const saveSettings = () => LS.set('settings', settings);
 const findAlbum = (key) => crate.find((a) => a.key === key);
@@ -2364,7 +2364,12 @@ function crateSleeve(al) {
 }
 function renderCrate() {
   if (!crate.length) {
-    sleevesEl.replaceChildren(el('div', 'crate-empty', t('crateEmpty')));
+    const empty = el('div', 'crate-empty', t('crateEmpty'));
+    const g = el('button', 'crate-guide', t('openGuide'));
+    g.type = 'button';
+    g.addEventListener('click', openGuide);
+    empty.append(document.createElement('br'), g);
+    sleevesEl.replaceChildren(empty);
   } else {
     sleevesEl.replaceChildren(...crate.map(crateSleeve));
   }
@@ -2437,6 +2442,7 @@ function syncAddButton() {
   $('#addBtn').textContent = addInput.value.split(/[\s,]+/).some((x) => parseYouTube(x)) ? t('add') : t('search');
 }
 addInput.addEventListener('input', syncAddButton);
+syncAddButton();
 
 async function search(q) {
   const seq = ++searchSeq;
@@ -2807,8 +2813,29 @@ function setLang(lang) {
   updatePlayingUI();
   if (!resultsEl.hidden && lastResults) renderResults();
   if (!keyBox.hidden) openKeyBox();
+  if (guideEl.open) fillGuide();
 }
 $('#langBtn').addEventListener('click', () => setLang(LANG === 'en' ? 'ko' : 'en'));
+
+// ───────────────────────── 사용 가이드 ─────────────────────────
+const guideEl = $('#guide');
+function fillGuide() {
+  $('#guideBody').innerHTML = GUIDE[LANG] || GUIDE.ko;
+  const h = $('#guideBody h2');
+  if (h) h.id = 'guideTitle';
+}
+function openGuide() {
+  fillGuide();
+  if (!guideEl.open) guideEl.showModal();
+  $('#guideBody').scrollTop = 0;
+  LS.set('guideSeen', true);
+}
+$('#guideBtn').addEventListener('click', openGuide);
+$('#guideClose').addEventListener('click', () => guideEl.close());
+// 바깥(어두운 배경)을 누르면 닫기
+guideEl.addEventListener('click', (e) => { if (e.target === guideEl) guideEl.close(); });
+// 처음 온 사람(레코드장이 비어 있음)에게는 한 번 자동으로 보여 주기
+if (!crate.length && !LS.get('guideSeen', false)) setTimeout(openGuide, 600);
 applyStaticText();
 syncModeButtons();
 renderCrate();

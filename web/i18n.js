@@ -49,6 +49,10 @@ const I18N = {
     backToCrate: '← Crate',
     langBtn: '한국어',
     langTitle: '한국어로 보기',
+    guideBtn: 'Guide',
+    guideTitle: 'How to use LP Room',
+    close: 'Close',
+    openGuide: 'Open the guide',
 
     loadingTitle: 'Loading title…',
     loading: 'Loading…',
@@ -182,6 +186,10 @@ const I18N = {
     backToCrate: '← 레코드장',
     langBtn: 'English',
     langTitle: 'View in English',
+    guideBtn: '가이드',
+    guideTitle: 'LP Room 사용 가이드',
+    close: '닫기',
+    openGuide: '사용 가이드 보기',
 
     loadingTitle: '제목 불러오는 중…',
     loading: '불러오는 중…',
@@ -273,9 +281,9 @@ const I18N = {
   },
 };
 
-let LANG = 'en';
-try { LANG = (JSON.parse(localStorage.getItem('lp-room:settings') || '{}').lang) || 'en'; } catch { /* 기본 영어 */ }
-if (!I18N[LANG]) LANG = 'en';
+let LANG = 'ko';
+try { LANG = (JSON.parse(localStorage.getItem('lp-room:settings') || '{}').lang) || 'ko'; } catch { /* 기본 한국어 */ }
+if (!I18N[LANG]) LANG = 'ko';
 
 function t(key, vars = {}) {
   const v = (I18N[LANG] && I18N[LANG][key]) ?? I18N.en[key] ?? key;

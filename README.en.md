@@ -79,7 +79,7 @@ Good to know:
 
 ## First steps
 
-1. The crate starts with a few example singles. Click any jacket: the record goes on the platter and the needle drops.
+1. The crate starts empty, and the **guide** opens once. Open it again anytime with the **Guide** button at the top right. The page starts in Korean; switch with the `English` button at the top right.
 2. Type an **album, artist or song title** in the crate's search box (for example `Random Access Memories`, `Radiohead`, `Get Lucky`).
    - Results show the **most famous LPs first**, by all-time plays on ListenBrainz. For an artist, their studio albums come first.
    - For a song title, you get the records by the song's **original artist** (found through iTunes search rankings).
@@ -214,7 +214,8 @@ youtube-lp-turntable/
 ├─ web/                                   LP Room (plain HTML/CSS/JS, no build step)
 │  ├─ index.html     page structure
 │  ├─ style.css      design (turntable, crate, NOW PLAYING)
-│  ├─ i18n.js        UI text (English / Korean): edit wording or add a language here
+│  ├─ i18n.js        UI text (Korean / English): edit wording or add a language here
+│  ├─ guide.js       the in-page guide (Guide button)
 │  ├─ vinyl-fx.js    vinyl crackle (synthesized with Web Audio, no sample files)
 │  └─ app.js         everything else
 │                     · turntable engine (loading records, tonearm, side changes)
@@ -226,7 +227,7 @@ youtube-lp-turntable/
 
 - No build tools or packages. Edit a file and reload.
 - Data lives in the browser's `localStorage`: `lp-room:crate` (crate), `lp-room:settings` (settings and keys), `lp-room:last` (last position).
-- The example songs in a new crate are the `SEED` list near the top of `app.js`.
+- The in-page guide's text is in `web/guide.js`.
 - If you change the audio-matching rules, bump `matchVer` in `app.js` so existing albums are re-matched.
 
 ### Chrome extension (extra)

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -16,8 +16,18 @@
     <span class="brand-name">LP Room</span>
   </div>
   <p class="brand-sub" data-i18n="brandSub">Pick a record from the crate and put it on the turntable</p>
-  <button class="lang-btn" id="langBtn" type="button" data-i18n="langBtn" data-i18n-title="langTitle">한국어</button>
+  <button class="lang-btn guide-btn" id="guideBtn" type="button" aria-haspopup="dialog">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></svg>
+    <span data-i18n="guideBtn">가이드</span>
+  </button>
+  <button class="lang-btn" id="langBtn" type="button" data-i18n="langBtn" data-i18n-title="langTitle">English</button>
 </header>
+
+<!-- 사용 가이드 (내용은 guide.js) -->
+<dialog class="guide" id="guide" aria-labelledby="guideTitle">
+  <button class="guide-close" id="guideClose" type="button" data-i18n-aria="close" aria-label="닫기">×</button>
+  <div class="guide-body" id="guideBody"></div>
+</dialog>
 
 <main class="layout">
   <!-- 턴테이블 무대 -->
@@ -252,6 +262,7 @@
 <div class="yt-audio" aria-hidden="true"><div id="ytPlayer"></div></div>
 
 <script src="i18n.js"></script>
+<script src="guide.js"></script>
 <script src="vinyl-fx.js"></script>
 <script src="app.js"></script>
 <script src="https://www.youtube.com/iframe_api"></script>
