@@ -543,3 +543,6 @@ body.is-playing .sleeve.on .eq i { animation: eq .9s ease-in-out infinite altern
 .lang-btn:hover { color: var(--text); border-color: rgba(255,255,255,.25); }
 .lang-btn:focus-visible { outline: 2px solid var(--accent); }
 
+
+/* 원곡이 없어 아티스트 본인의 다른 녹음으로 트는 곡 */
+.track-list li.rerec .tl::before { content: '≈ '; color: var(--muted); }

@@ -632,7 +632,10 @@ function renderSource() {
   const al = curAlbum();
   const tr = al && al.sides[cur.side] && al.sides[cur.side].tracks[cur.track];
   // 어느 채널의 음원인지 보여주기(✓ = 공식 음원으로 확인됨)
-  a.textContent = tr && tr.ch ? t('srcVia', { ch: tr.ch, ok: tr.via && tr.via !== 'other' ? ' ✓' : '' }) : t('srcLink');
+  a.textContent = !(tr && tr.ch) ? t('srcLink')
+    : tr.via === 'rerec' ? t('srcRerec', { ch: tr.ch })
+      : t('srcVia', { ch: tr.ch, ok: tr.via && tr.via !== 'other' ? ' ✓' : '' });
+  a.title = tr && tr.via === 'rerec' ? t('rerecTitle') : '';
 }
 
 // NOW PLAYING: 턴테이블에 올라간 LP 의 재킷을 크게
@@ -706,6 +709,7 @@ function renderTracks() {
     li.tabIndex = 0;
     if (viewSide === cur.side && i === shownTrack()) li.classList.add('current');
     if (tr.bad) li.classList.add('bad');
+    if (tr.via === 'rerec') { li.classList.add('rerec'); li.title = t('rerecTitle'); }
     const n = document.createElement('span'); n.className = 'tn'; n.textContent = tr.n;
     const t = document.createElement('span'); t.className = 'tt-name'; t.textContent = tr.title;
     const l = document.createElement('span'); l.className = 'tl'; l.textContent = tr.len ? fmt(tr.len / 1000) : '';
@@ -1816,12 +1820,63 @@ const isoSec = (d) => {
   return m ? (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0) : 0;
 };
 
+// 곡 제목이 일본어·한국어뿐일 때 영어 제목을 iTunes 의 같은 앨범에서 가져옴(트랙 번호·길이로 맞춤)
+//   예: 人生のメリーゴーランド → "Opening Song - Merry-Go-Round of Life"
+//   아티스트 공식 채널의 영상 제목이 영어인 경우가 많아서, 다른 녹음을 찾을 때 씀
+async function englishTitles(al, names) {
+  if (al.enTried) return;
+  al.enTried = true;
+  const all = al.sides.flatMap((sd) => sd.tracks);
+  if (!all.some((x) => !/[a-z]/i.test(x.title) && !x.alt)) return;
+  const en = names.find((n) => /^[\x20-\x7e]+$/.test(n));
+  if (!en) return;
+  try {
+    const q = (params) => fetch('https://itunes.apple.com/' + params).then((r) => (r.ok ? r.json() : { results: [] }));
+    const a = await q('search?' + new URLSearchParams({ term: en, entity: 'musicArtist', limit: '1', country: 'US' }));
+    const id = a.results && a.results[0] && a.results[0].artistId;
+    if (!id) return;
+    const albums = (await q(`lookup?id=${id}&entity=album&limit=200&country=US`)).results
+      .filter((x) => x.wrapperType === 'collection' && x.trackCount === all.length).slice(0, 6);
+    let best = null;
+    for (const c of albums) {
+      const songs = (await q(`lookup?id=${c.collectionId}&entity=song&country=US`)).results.filter((x) => x.wrapperType === 'track');
+      songs.sort((x, y) => x.discNumber - y.discNumber || x.trackNumber - y.trackNumber);
+      if (songs.length !== all.length) continue;
+      const ok = songs.filter((x, i) => all[i].len && Math.abs(x.trackTimeMillis - all[i].len) <= 4000).length;
+      if (!best || ok > best.ok) best = { ok, songs };
+    }
+    if (!best || best.ok < all.length * 0.7) return;
+    best.songs.forEach((x, i) => { if (!all[i].alt && !titleMatch(all[i].title, x.trackName)) all[i].alt = x.trackName; });
+    saveCrate();
+  } catch { /* 영어 제목 없이 진행 */ }
+}
+
+// 공식 원곡 음원이 없을 때만: 그 아티스트 자신의 채널(공식 채널·Topic)에 올라온 다른 녹음
+//   (작곡가의 콘서트·피아노·재녹음 버전 등). 커버·편집·반복 영상은 여전히 제외
+const NEVER = /\b(cover(ed)?|karaoke|reaction|remix|sped ?up|slowed|nightcore|8d|lyrics?|tutorial|lesson|medley|1 ?hour|loop|asmr|bgm|sheet|midi|synthesia)\b|커버|노래방|메들리|反応|弾いてみた|歌ってみた|カバー|耐久|メドレー|作業用|楽譜/i;
+function reRecording(al, tr, v, names) {
+  const sn = v.snippet || {};
+  const title = decodeHtml(sn.title);
+  if (!isArtist(sn.channelTitle, names) || NEVER.test(title)) return null;
+  const core = coreTitle(title, names);
+  const like = (x) => { const n = normTitle(x); return n && (n === core || (Math.min(n.length, core.length) >= 6 && (n.includes(core) || core.includes(n)))); };
+  if (!like(tr.title) && !(tr.alt && like(tr.alt))) return null;
+  const dur = isoSec(v.contentDetails && v.contentDetails.duration);
+  const len = tr.len ? tr.len / 1000 : 0;
+  if (len && dur && (dur > len * 2.5 + 60 || dur < len * 0.4)) return null; // 모음곡·짧은 클립 제외
+  let score = 100 - (len && dur ? Math.min(60, Math.abs(dur - len) / 3) : 20);
+  if (/\b(live|concert|version|ver\.|piano|orchestra|symphonic|arrange)/i.test(title)) score -= 10;
+  return { score, vid: v.id, ch: sn.channelTitle || '', via: 'rerec' };
+}
+
 async function searchTrackApi(al, tr) {
   const names = await artistNames(al);
+  await englishTitles(al, names);
   const alt = names.find((n) => n !== al.artist);
   // 1) "아티스트 곡명"  2) "다른 표기의 아티스트 곡명"  3) "다른 표기의 아티스트 앨범명"(곡명이 다른 언어로만 올라온 경우)
   const queries = [`${al.artist} ${tr.title}`];
-  if (alt) queries.push(`${alt} ${tr.alt || tr.title}`);
+  // 영어 제목이 있으면 그걸로(앞의 "Opening Song - " 같은 머리말은 빼고)
+  if (alt) queries.push(`${alt} ${(tr.alt || tr.title).replace(/^(opening|ending)( song| theme)?\s*[-–:]\s*/i, '')}`);
   queries.push(`${alt || al.artist} ${al.title}`);
   const pool = new Map();
   for (const q of queries) {
@@ -1832,12 +1887,21 @@ async function searchTrackApi(al, tr) {
     const ids = (j.items || []).map((it) => it.id && it.id.videoId).filter((id) => id && !pool.has(id));
     if (ids.length) {
       const d = await api('videos', { part: 'snippet,contentDetails', id: ids.join(',') });
-      for (const v of d.items || []) pool.set(v.id, { ...scoreCandidate(al, tr, v, names), vid: v.id, rank: pool.size });
+      for (const v of d.items || []) pool.set(v.id, { ...scoreCandidate(al, tr, v, names), vid: v.id, rank: pool.size, v });
     }
     const pick = choose([...pool.values()], names);
     if (pick) return { vid: pick.vid, via: pick.via, ch: pick.ch };
+    // 이 앨범이 이미 여러 곡을 다른 녹음으로 틀고 있으면(=원곡이 유튜브에 없는 앨범) 검색을 아껴서 바로
+    if ((al.rerecs || 0) >= 2) { const r = bestReRecording(); if (r) return r; }
   }
-  return null;
+  // 공식 원곡이 없으면: 아티스트 본인 채널의 다른 녹음(이미 받은 후보 중에서, 추가 검색 없이)
+  return bestReRecording();
+  function bestReRecording() {
+    const r = [...pool.values()].map((x) => reRecording(al, tr, x.v, names)).filter(Boolean).sort((a, b) => b.score - a.score)[0];
+    if (!r) return null;
+    al.rerecs = (al.rerecs || 0) + 1;
+    return { vid: r.vid, via: r.via, ch: r.ch };
+  }
 }
 // 기준 점수를 넘는 것 중 최고점. 제목이 다른 언어인 후보만 있을 때, 서로 다른 곡이 둘 이상이면(길이가 우연히 같은 다른 곡) 고르지 않음
 function choose(list, names = []) {

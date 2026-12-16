@@ -145,7 +145,11 @@ LP Room plays **only official recordings of the original**. If it isn't sure, it
    - A length close to the original scores higher; a very different length scores lower.
    - Words such as `cover`, `guitar`, `piano`, `live`, `remix` or `karaoke` reject a video, unless the original title has them too.
    - A title in another language (Just Another Day ↔ 그저 그런 날) is accepted only from the same artist's official audio, within ±2 s of the original length.
-4. The `Audio · channel ✓` link under NOW PLAYING shows the video in use (✓ = official audio).
+4. **Only when the original isn't on YouTube at all** (for example the original Studio Ghibli soundtracks), LP Room plays **another recording from the artist's own channel** (official channel or Topic), such as the composer's re-recording or concert version.
+   - If the track titles exist only in another language (like Japanese), English titles are taken from the same album on iTunes.
+   - The version closest in length wins; covers, edits, one-hour loops and medleys are still excluded.
+   - These tracks show `≈` before the length in the track list and `Other recording · channel` under NOW PLAYING. Lengths differ, so the tonearm may be slightly off.
+5. The `Audio · channel ✓` link under NOW PLAYING shows the video in use (✓ = official audio).
 
 ---
 
@@ -160,7 +164,7 @@ LP Room plays **only official recordings of the original**. If it isn't sure, it
 | The key box keeps opening | That album can't be played without a key. Add one or try another album. |
 | Key error / quota exceeded | Delete and re-save the key, or wait for the daily reset. If the key is restricted, check `http://localhost:8770/*`. |
 | `Virtual LP (no vinyl release found)` | MusicBrainz has no vinyl release. Add a Discogs token to search Discogs too. |
-| Every track on an album is skipped | The album isn't on YouTube as official audio (for example, the original Studio Ghibli soundtracks aren't on YouTube Music). Covers, live takes and other recordings are never used. |
+| Every track on an album is skipped | The album isn't on YouTube as official audio, and the artist's own channel has no other recording of it either. Covers and other people's uploads are never used. |
 | Some videos won't play | The uploader blocked embedding. That track is skipped. |
 | Reset the crate | Browser DevTools → Application → Local Storage → delete `lp-room:crate` and reload. |
 
