@@ -1490,14 +1490,19 @@ async function discogsLp(al, mbTracks) {
   // 가장 많이 소장된(=대표) 발매반, 같으면 커버 이미지 있는 것
   hits.sort((a, b) => ((b.community && b.community.have) || 0) - ((a.community && a.community.have) || 0)
     || (b.cover_image ? 1 : 0) - (a.cover_image ? 1 : 0));
-  const rel = await dc(`releases/${hits[0].id}`);
-  dcTrace.push(`release ${hits[0].id}: ${rel.title || ''}`);
-  const fmtV = (rel.formats || []).find((f) => /vinyl/i.test(f.name || ''));
-  if (!fmtV) { dcTrace.push('not vinyl'); return null; }
+  // 맞는 발매본 몇 개를 차례로 열어 바이닐 + 트랙 목록이 있는 첫 번째를 씀
+  let rel = null, fmtV = null, raw = [];
+  for (const h of hits.slice(0, 3)) {
+    const r = await dc(`releases/${h.id}`);
+    const f = (r.formats || []).find((x) => /vinyl/i.test(x.name || ''));
+    const tl = (r.tracklist || []).filter((x) => (x.type_ || 'track') === 'track' && String(x.position || '').trim());
+    dcTrace.push(`release ${h.id}: ${r.title || ''}${f ? '' : ' (not vinyl)'} · ${tl.length} tracks`);
+    if (f && tl.length) { rel = r; fmtV = f; raw = tl; break; }
+  }
+  if (!rel) return null;
+  hits = [hits.find((h) => h.id === rel.id) || hits[0]];
 
   // 트랙: A1·B2 같은 실제 면 표기
-  const raw = (rel.tracklist || []).filter((x) => (x.type_ || 'track') === 'track' && x.position);
-  if (!raw.length) { dcTrace.push('no tracklist'); return null; }
   const tracks = raw.map((x) => ({ pos: String(x.position).trim().toUpperCase(), title: x.title, len: msFromDur(x.duration) }));
   // 길이·제목은 MusicBrainz 쪽(원래 언어 표기)을 우선, Discogs 제목은 다른 표기로 같이 저장
   const sameCount = mbTracks.length === tracks.length;
@@ -1609,7 +1614,10 @@ async function resolveAlbum(item) {
     try {
       const d = await discogsLp(al, mbTracks);
       if (d) Object.assign(al, d, { real: true, src: 'discogs', cover: d.cover || al.cover });
-    } catch (e) { if (e instanceof ApiError) toast(e.message); }
+    } catch (e) {
+      dcTrace.push(`error: ${e.message || e}`);
+      if (e instanceof ApiError) toast(e.message);
+    }
   }
   return al;
 }
