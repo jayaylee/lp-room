@@ -15,6 +15,7 @@ const GUIDE = {
 <ul>
   <li><b>앨범 재생목록 링크</b>: 유튜브 뮤직이나 유튜브에서 앨범 → <b>공유 → 링크 복사</b> → 검색창에 붙여넣기. 그 앨범을 찾아 레코드장에 담고 모든 곡을 공식 음원으로 연결해요</li>
   <li><b>영상 링크</b>: 곡 하나를 싱글 판으로 담아요</li>
+  <li><b>여러 곡이 이어진 긴 영상</b>(메들리·전곡 영상): 설명란이나 댓글의 곡 시간표(<kbd>0:00 곡 이름</kbd>)로 곡을 나눠 LP 로 만들어요. API 키가 있으면 시간표를 자동으로 찾고, 없으면 시간표를 붙여넣는 창이 떠요</li>
   <li>트랙 목록 위 🔗 버튼을 눌러도 같은 안내가 나와요</li>
 </ul>
 
@@ -67,6 +68,7 @@ const GUIDE = {
 <ul>
   <li><b>Album playlist link:</b> in YouTube Music or YouTube, open an album → <b>Share → Copy link</b>, then paste it into the search box. LP Room finds the album, adds it to your crate, and links every track to official audio.</li>
   <li><b>Video link:</b> adds one song as a single.</li>
+  <li><b>A long video with many songs</b> (a medley or full album): LP Room splits it into tracks using the track times (<kbd>0:00 Song name</kbd>) in the description or comments. With an API key it finds them on its own; without one, a window asks you to paste them.</li>
   <li>The 🔗 button above the track list shows the same tip.</li>
 </ul>
 

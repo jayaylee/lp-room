@@ -106,6 +106,7 @@ Good to know:
 | Vinyl crackle | **Crackle knob** next to volume: drag up/down, scroll, or use the arrow keys, from 0% (off) to 100%. 33% is the default (subtle); double-click to reset. |
 | Remove a record | Hover a jacket and click `✕` (or select it and press `Delete`) |
 | Add a single YouTube song | Paste a YouTube link into the search box |
+| Turn a long medley video into an LP | Paste the video link. Track times from the description or comments (or pasted by you) become the LP's tracks |
 | Language | `한국어` / `English` button at the top right. Song, album and artist names show in **English, then the original language** (the Korean view shows **Korean, then English, then the original**), using MusicBrainz's Korean and English releases and aliases. Hover a name to see the original |
 
 What the turntable does:

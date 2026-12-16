@@ -24,6 +24,21 @@
 </header>
 
 <!-- 사용 가이드 (내용은 guide.js) -->
+<dialog class="guide chap" id="chapDlg" aria-labelledby="chapTitle">
+  <button class="guide-close" id="chapClose" type="button" data-i18n-aria="close" aria-label="닫기">×</button>
+  <div class="guide-body">
+    <h2 id="chapTitle" data-i18n="chapTitle">곡 시간표로 LP 만들기</h2>
+    <p class="chap-video" id="chapVideo"></p>
+    <p class="g-lead" id="chapWhy"></p>
+    <p class="g-lead" data-i18n="chapHow">영상 설명란이나 댓글에 있는 시간표를 그대로 복사해 붙여넣어 주세요. 줄마다 시간 하나와 곡 이름이 있으면 돼요.</p>
+    <textarea id="chapText" rows="9" spellcheck="false" placeholder="0:00 곡 이름&#10;3:42 다음 곡&#10;7:15 …" data-i18n-ph="chapPh"></textarea>
+    <p class="chap-msg" id="chapMsg" aria-live="polite"></p>
+    <div class="chap-actions">
+      <button type="button" class="chap-alt" id="chapSingle" data-i18n="chapSingle">한 곡으로 담기</button>
+      <button type="button" class="chap-ok" id="chapOk" data-i18n="chapOk">LP로 만들기</button>
+    </div>
+  </div>
+</dialog>
 <dialog class="guide" id="guide" aria-labelledby="guideTitle">
   <button class="guide-close" id="guideClose" type="button" data-i18n-aria="close" aria-label="닫기">×</button>
   <div class="guide-body" id="guideBody"></div>

@@ -632,7 +632,7 @@ function renderNow() {
 // 지금 소리가 나오는 유튜브 영상 링크(출처 표시)
 function renderSource() {
   const a = $('#srcLink');
-  a.href = cur.vid ? `https://www.youtube.com/watch?v=${cur.vid}` : 'https://www.youtube.com/';
+  a.href = cur.vid ? `https://www.youtube.com/watch?v=${cur.vid}${cur.st ? `&t=${Math.floor(cur.st)}s` : ''}` : 'https://www.youtube.com/';
   a.hidden = !cur.vid;
   const al = curAlbum();
   const tr = al && al.sides[cur.side] && al.sides[cur.side].tracks[cur.track];
@@ -759,23 +759,34 @@ function onPlayerReady() {
   const al = curAlbum();
   const tr = al && al.sides[cur.side] && al.sides[cur.side].tracks[desired.track];
   if (tr && tr.vid) {
-    player.cueVideoById({ videoId: tr.vid, startSeconds: resumeAt || 0 });
+    player.cueVideoById({ videoId: tr.vid, startSeconds: (tr.st || 0) + (resumeAt || 0) });
     cur.track = desired.track;
     cur.vid = tr.vid;
+    cur.st = tr.st != null ? tr.st : null;
     resumeAt = 0;
     setTimeout(renderSource, 1500);
   }
 }
 
-const duration = () => (playerReady && player.getDuration ? player.getDuration() || 0 : 0);
-const currentTime = () => (playerReady && player.getCurrentTime ? player.getCurrentTime() || 0 : 0);
+// 한 영상을 여러 곡으로 나눈 LP(메들리·전곡 영상): 트랙에 st(시작 초)·en(끝 초)이 있어요.
+//   그런 트랙에서는 시간·길이·이동을 모두 그 곡 구간 기준으로 계산해요
+const curTrackObj = () => { const al = curAlbum(); return al && al.sides[cur.side] && al.sides[cur.side].tracks[cur.track]; };
+const segOf = (tr) => (tr && tr.st != null ? { st: tr.st, en: tr.en || 0 } : null);
+const curSeg = () => (cur.st != null ? segOf(curTrackObj()) : null);
+const rawDuration = () => (playerReady && player.getDuration ? player.getDuration() || 0 : 0);
+const rawTime = () => (playerReady && player.getCurrentTime ? player.getCurrentTime() || 0 : 0);
+const duration = () => { const sg = curSeg(); return sg ? Math.max(0, (sg.en || rawDuration()) - sg.st) : rawDuration(); };
+const currentTime = () => { const sg = curSeg(); return sg ? clamp(rawTime() - sg.st, 0, duration()) : rawTime(); };
+const seekIn = (sec) => { const sg = curSeg(); player.seekTo((sg ? sg.st : 0) + sec, true); };
 const playerState = () => (playerReady && player.getPlayerState ? player.getPlayerState() : -1);
 const isLive = () => duration() > LIVE_SEC;
 // 플레이어가 지금 트랙 영상을 제대로 물고 있는지(로딩 중에는 시간이 엉뚱하게 나옴)
 const playerOnCur = () => {
   if (!playerReady || !cur.vid || !player.getVideoData) return false;
   const vd = player.getVideoData();
-  return !!vd && vd.video_id === cur.vid && [1, 2, 3].includes(playerState());
+  if (!vd || vd.video_id !== cur.vid || ![1, 2, 3].includes(playerState())) return false;
+  const sg = curSeg(); // 같은 영상의 다른 곡 위치에 있으면 아직 아님
+  return !sg || (rawTime() >= sg.st - 1.5 && (!sg.en || rawTime() <= sg.en + 1));
 };
 const currentFrac = () => {
   if (pendingFrac != null) return pendingFrac;
@@ -793,11 +804,33 @@ function onPlayerState(e) {
     fillSingleMeta();
     renderSource();
   } else if (e.data === S.PAUSED) {
+    if (performance.now() < segPauseUntil) return; // 곡 구간 끝에서 일부러 멈춘 것
     if (desired.playing && cur.armOn && !armMoving && !busy) { desired.playing = false; reconcile(); }
   } else if (e.data === S.ENDED) {
-    if (settings.repeat) { player.seekTo(0, true); player.playVideo(); return; }
+    if (settings.repeat) { seekIn(0); player.playVideo(); return; }
+    if (curSeg()) { segEnded(); return; }
     advance();
   }
+}
+
+// 구간 곡이 끝났을 때(같은 영상이 계속 흘러가므로 직접 넘겨요)
+let segPauseUntil = 0;
+let segEndTok = '';
+function segEnded() {
+  const tok = `${cur.key}|${cur.side}|${cur.track}|${cur.st}`;
+  if (tok === segEndTok) return;
+  segEndTok = tok;
+  if (settings.repeat) { segEndTok = ''; seekIn(0); player.playVideo(); return; }
+  const al = curAlbum();
+  const n = al && nextPos(al, cur.side, cur.track);
+  // 면이 바뀌거나 끝나면 소리를 멈춰 두고(런아웃 홈), 같은 면 다음 곡이면 그대로 이어서
+  if (!n || n.s !== cur.side) { segPauseUntil = performance.now() + 1500; player.pauseVideo(); }
+  advance();
+}
+function checkSegEnd() {
+  const sg = curSeg();
+  if (!sg || !sg.en || !desired.playing || playerState() !== 1 || !playerOnCur()) return;
+  if (rawTime() >= sg.en - 0.15) segEnded();
 }
 
 function onPlayerError(e) {
@@ -851,7 +884,7 @@ function restoreVolume() {
 // ───────────────────────── 재생 엔진 ─────────────────────────
 const desired = { key: null, side: 0, track: 0, playing: false };
 let inRunout = false;
-const cur = { key: null, side: -1, track: -1, vid: null, armOn: false };
+const cur = { key: null, side: -1, track: -1, vid: null, st: null, armOn: false };
 let busy = false;
 let switching = false;
 let pausedAt = 0;
@@ -1001,16 +1034,25 @@ async function reconcile() {
 function startTrack(al, t, f) {
   const tr = al.sides[cur.side].tracks[t];
   if (!playerReady || !tr || !tr.vid) return;
-  if (cur.vid === tr.vid && cur.track === t) {
-    if (pendingFrac != null) { const d = duration(); if (d) player.seekTo(f * d, true); }
+  const sg = segOf(tr);
+  const lenS = trackLen(tr) / 1000;
+  const at = (sg ? sg.st : 0) + (f > 0.003 ? f * lenS : 0);
+  const onVid = player.getVideoData && (player.getVideoData() || {}).video_id === tr.vid && [1, 2, 3, 5].includes(playerState());
+  if (cur.vid === tr.vid && cur.track === t && cur.st === (sg ? sg.st : null)) {
+    if (pendingFrac != null) { const d = duration(); if (d) seekIn(f * d); }
+    player.playVideo();
+  } else if (sg && onVid) {
+    // 같은 영상의 다른 곡: 바로 이어지는 자리면 그대로 흘려보내고(끊김 없이), 아니면 그 곡 위치로
+    if (Math.abs(rawTime() - at) > 1.5) player.seekTo(at, true);
     player.playVideo();
   } else {
-    const lenS = trackLen(tr) / 1000;
-    player.loadVideoById({ videoId: tr.vid, startSeconds: f > 0.003 ? f * lenS : 0 });
+    player.loadVideoById({ videoId: tr.vid, startSeconds: at });
   }
   restoreVolume();
   cur.track = t;
   cur.vid = tr.vid;
+  cur.st = sg ? sg.st : null;
+  segEndTok = '';
   pendingFrac = null;
   renderNow();
   renderTracks();
@@ -1949,8 +1991,9 @@ async function playlistViaFeed(pl) {
   } catch { return null; }
 }
 // 이 영상을 다른 사이트(LP Room)에서 재생할 수 있나? 권리자가 막아 두면 오류 101/150
-async function embeddable(vid) {
-  if (!window.YT || !YT.Player) return true;
+//   → { ok, blocked, dur(초) }
+async function probeVideo(vid) {
+  if (!window.YT || !YT.Player) return { ok: true, blocked: false, dur: 0 };
   const host = document.createElement('div');
   host.setAttribute('aria-hidden', 'true');
   host.style.cssText = 'position:fixed;left:-10000px;top:0;width:200px;height:200px;pointer-events:none;opacity:0';
@@ -1960,21 +2003,23 @@ async function embeddable(vid) {
   let p = null;
   try {
     return await new Promise((res) => {
+      const dur = () => (p && p.getDuration ? p.getDuration() || 0 : 0);
       p = new YT.Player(el, {
         width: 200, height: 200, playerVars: { origin: location.origin },
         events: {
           onReady: () => { p.mute(); p.loadVideoById(vid); },
-          onError: (e) => res(!(e.data === 101 || e.data === 150 || e.data === 100)),
-          onStateChange: (e) => { if (e.data === 1) res(true); },
+          onError: (e) => { const b = [100, 101, 150].includes(e.data); res({ ok: !b, blocked: b, dur: 0 }); },
+          onStateChange: (e) => { if (e.data === 1) res({ ok: true, blocked: false, dur: dur() }); },
         },
       });
-      setTimeout(() => res(true), 9000);
+      setTimeout(() => res({ ok: true, blocked: false, dur: dur() }), 9000);
     });
   } finally {
     try { if (p && p.destroy) p.destroy(); } catch { /* 이미 사라짐 */ }
     host.remove();
   }
 }
+const embeddable = async (vid) => (await probeVideo(vid)).ok;
 async function oembedMeta(id) {
   try {
     const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id));
@@ -2306,7 +2351,7 @@ async function discogsAlbumForPlaylist(title, names, items) {
 // 앨범이 아닌 재생목록(모음집 등)은 실제 박스 세트처럼: 한 세트에 LP 최대 4장(8면, 약 3시간),
 //   그보다 길면 Vol. 1, Vol. 2… 로 나눠 담아요
 const VOL_MS = 4 * 44 * 60000;
-function albumsFromPlaylist(list, title, artist, items) {
+function albumsFromPlaylist(list, title, artist, items, keyBase = 'yt:' + list) {
   const strip = (x) => String(x || '').replace(new RegExp('^' + artist.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[-–]\\s*', 'i'), '').trim();
   const lenOf = (it) => (it.dur || 0) * 1000 || 210000;
   const total = items.reduce((s, it) => s + lenOf(it), 0);
@@ -2324,13 +2369,16 @@ function albumsFromPlaylist(list, title, artist, items) {
   return chunks.map((part, v) => {
     const sides = buildSides([{ tracks: part.map((x, k) => ({ number: String(k + 1), title: strip(x.title), length: (x.dur || 0) * 1000 })) }], false);
     let k = 0;
-    for (const sd of sides) for (const tr of sd.tracks) { const it = part[k++]; Object.assign(tr, { vid: it.vid, via: 'album', ch: it.ch || '' }); }
+    for (const sd of sides) for (const tr of sd.tracks) {
+      const it = part[k++];
+      Object.assign(tr, { vid: it.vid, via: 'album', ch: it.ch || '' }, it.st != null ? { st: it.st, en: it.en } : {});
+    }
     return {
-      key: 'yt:' + list + (chunks.length > 1 ? ':' + (v + 1) : ''), kind: 'album',
+      key: keyBase + (chunks.length > 1 ? ':' + (v + 1) : ''), kind: 'album',
       title: chunks.length > 1 ? `${name} Vol. ${v + 1}` : name, artist, year: '', type: 'Album', matchVer: 4,
       cover: `https://i.ytimg.com/vi/${part[0].vid}/mqdefault.jpg`, vinyl: { color: '#0e0e0e' },
       real: false, src: 'youtube', discs: Math.max(1, Math.ceil(sides.length / 2)), labels: sides.map(() => null), sides,
-      playlist: list, plUser: true, plMb: false, mapped: true, locVer: LOC_VER,
+      playlist: list, plUser: !!list, plMb: false, mapped: true, locVer: LOC_VER,
     };
   });
 }
@@ -2477,6 +2525,123 @@ function parseYouTube(text) {
     }
   } catch { /* 주소 아님 */ }
   return null;
+}
+
+// ───────── 한 영상 = 여러 곡 (메들리·전곡 영상) ─────────
+// 설명란·댓글의 '0:00 곡 이름' 시간표를 곡 목록으로 → [{ title, st, en }]
+const TS_G = /(?:\d{1,2}:)?\d{1,2}:\d{2}/g;
+const tsSec = (x) => x.split(':').map(Number).reduce((a, b) => a * 60 + b, 0);
+function parseChapters(text, totalSec = 0) {
+  const out = [];
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const m = line.match(/(?:^|[\s[(（【])((?:\d{1,2}:)?\d{1,2}:\d{2})(?![\d:])/);
+    if (!m) continue;
+    const st = tsSec(m[1]);
+    if ((out.length && st <= out[out.length - 1].st) || (totalSec && st >= totalSec - 1)) continue;
+    const title = line.replace(TS_G, ' ')
+      .replace(/[[(（【]\s*[\])）】]/g, ' ')            // 시간만 들어 있던 괄호
+      .replace(/^[\s\-–—|:~.)\]•·▶►]+|[\s\-–—|:~([•·]+$/g, '')
+      .replace(/^\d{1,2}[.)]\s+/, '')                // 01. 곡 이름
+      .replace(/\s+/g, ' ').trim();
+    out.push({ title: title || `Track ${out.length + 1}`, st });
+  }
+  out.forEach((c, i) => { c.en = i + 1 < out.length ? out[i + 1].st : (totalSec || 0); });
+  return out.length >= 2 ? out : [];
+}
+// API 키가 있으면: 설명란 → 없으면 인기 댓글에서 시간표 찾기(합쳐서 2단위)
+async function chaptersViaApi(vid) {
+  const j = await api('videos', { part: 'snippet,contentDetails', id: vid });
+  const it = (j.items || [])[0];
+  if (!it) return { chapters: [], dur: 0 };
+  const dur = isoSec(it.contentDetails && it.contentDetails.duration);
+  let chapters = parseChapters(it.snippet && it.snippet.description, dur);
+  if (chapters.length < 3) {
+    try {
+      const c = await api('commentThreads', { part: 'snippet', videoId: vid, order: 'relevance', maxResults: '20', textFormat: 'plainText' });
+      for (const x of c.items || []) {
+        const cc = parseChapters(x.snippet.topLevelComment.snippet.textDisplay, dur);
+        if (cc.length >= 3) { chapters = cc; break; }
+      }
+    } catch (e) { if (e instanceof ApiError && /quota|키|key/i.test(e.message)) throw e; } // 댓글이 꺼진 영상
+  }
+  return { chapters, dur };
+}
+// 시간표를 직접 붙여넣는 창 → { mode: 'lp', chapters } | { mode: 'single' } | null(취소)
+const chapDlg = $('#chapDlg');
+function askChapters(title, dur, why) {
+  $('#chapVideo').textContent = title;
+  $('#chapWhy').textContent = t(why === 'noKey' ? 'chapWhyNoKey' : 'chapWhyNotFound');
+  $('#chapText').value = '';
+  $('#chapMsg').textContent = '';
+  chapDlg.showModal();
+  $('#chapText').focus();
+  return new Promise((res) => {
+    const done = (v) => { cleanup(); if (chapDlg.open) chapDlg.close(); res(v); };
+    const onInput = () => {
+      const n = parseChapters($('#chapText').value, dur).length;
+      $('#chapMsg').textContent = $('#chapText').value.trim() ? (n ? t('chapFound', { n }) : t('chapTooFew')) : '';
+    };
+    const onOk = () => {
+      const chapters = parseChapters($('#chapText').value, dur);
+      if (!chapters.length) { $('#chapMsg').textContent = t('chapTooFew'); $('#chapText').focus(); return; }
+      done({ mode: 'lp', chapters });
+    };
+    const onSingle = () => done({ mode: 'single' });
+    const onClose = () => done(null);
+    const onBackdrop = (e) => { if (e.target === chapDlg) done(null); };
+    function cleanup() {
+      $('#chapText').removeEventListener('input', onInput);
+      $('#chapOk').removeEventListener('click', onOk);
+      $('#chapSingle').removeEventListener('click', onSingle);
+      $('#chapClose').removeEventListener('click', onClose);
+      chapDlg.removeEventListener('cancel', onClose);
+      chapDlg.removeEventListener('click', onBackdrop);
+    }
+    $('#chapText').addEventListener('input', onInput);
+    $('#chapOk').addEventListener('click', onOk);
+    $('#chapSingle').addEventListener('click', onSingle);
+    $('#chapClose').addEventListener('click', onClose);
+    chapDlg.addEventListener('cancel', onClose);
+    chapDlg.addEventListener('click', onBackdrop);
+  });
+}
+// 8분 넘는 영상은 곡 시간표가 있는지 보고, 있으면 LP 로(길면 여러 장 세트)
+const CHAP_MIN_SEC = 8 * 60;
+const addingVideos = new Set();
+async function addVideo(vid) {
+  if (findAlbum('yt:' + vid) || crate.some((a) => a.key === 'yv:' + vid || a.key.startsWith('yv:' + vid + ':'))) { toast(t('alreadyInCrate')); return; }
+  if (addingVideos.has(vid)) return;
+  addingVideos.add(vid);
+  try {
+    toast(t('vidChecking'));
+    const pr = await probeVideo(vid);
+    if (pr.blocked) { toast(t('vidNoEmbed'), 9000); return; }
+    if (!pr.dur || pr.dur < CHAP_MIN_SEC) { addSingle(vid); return; }
+    const meta = await oembedMeta(vid);
+    let chapters = [];
+    let dur = pr.dur;
+    if (settings.apiKey) {
+      try { const r = await chaptersViaApi(vid); chapters = r.chapters; dur = r.dur || dur; } catch (e) { if (e instanceof ApiError) toast(e.message); }
+    }
+    if (chapters.length < 3) {
+      const r = await askChapters(meta.title || vid, dur, settings.apiKey ? 'notFound' : 'noKey');
+      if (!r) return;
+      if (r.mode === 'single') { addSingle(vid); return; }
+      chapters = r.chapters;
+    }
+    const m = cleanMeta(meta.title, meta.author);
+    const title = m.title.replace(/^\s*[[(【][^\])】]*[\])】]\s*/, '').trim() || m.title;
+    const items = chapters.map((c) => ({ vid, title: c.title, dur: ((c.en || dur) - c.st), st: c.st, en: c.en || dur, ch: meta.author }));
+    const set = albumsFromPlaylist(null, title, m.artist, items, 'yv:' + vid);
+    for (const al of set) al.cover = `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+    crate.unshift(...set);
+    saveCrate();
+    renderCrate();
+    if (!curAlbum()) selectAlbum(set[0].key, { play: false });
+    toast(set.length > 1 ? t('chapAddedSet', { a: title, n: items.length, v: set.length }) : t('chapAdded', { a: title, n: items.length }));
+  } finally {
+    addingVideos.delete(vid);
+  }
 }
 
 function cleanMeta(rawTitle, rawAuthor = '') {
@@ -2655,7 +2820,7 @@ $('#addForm').addEventListener('submit', (e) => {
   if (links.length) {
     for (const l of links) {
       if (l.playlist) addAlbumFromPlaylist(l.list);
-      else addSingle(l.id);
+      else addVideo(l.id);
     }
     addInput.value = '';
     syncAddButton();
@@ -2900,6 +3065,7 @@ let lastSave = 0;
 setInterval(() => {
   syncNoise();
   if (!cur.key) return;
+  checkSegEnd();
   renderProgress();
   const al = curAlbum();
   // 톤암: 면 전체에서의 위치를 따라 조금씩 안쪽으로
@@ -3053,7 +3219,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
     if (!playerReady || !cur.vid || isLive()) return;
     e.preventDefault();
-    player.seekTo(clamp(currentTime() + (e.key === 'ArrowRight' ? 10 : -10), 0, duration()), true);
+    seekIn(clamp(currentTime() + (e.key === 'ArrowRight' ? 10 : -10), 0, duration()));
   } else if (e.key === 'n' || e.key === 'N') next();
   else if (e.key === 'p' || e.key === 'P') prev();
 });
