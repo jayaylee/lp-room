@@ -497,8 +497,8 @@ body.is-playing .sleeve.on .eq i { animation: eq .9s ease-in-out infinite altern
 .track-list .tn { color: var(--muted); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .track-list .tt-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .track-list .tl { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.track-list li.now { background: rgba(255,90,60,.12); }
-.track-list li.now .tn, .track-list li.now .tt-name { color: var(--accent); font-weight: 700; }
+.track-list li.current { background: rgba(255,90,60,.12); }
+.track-list li.current .tn, .track-list li.current .tt-name { color: var(--accent); font-weight: 700; }
 .track-list li.bad { opacity: .45; }
 .track-list .note { padding: 10px 8px; font-size: 12px; color: var(--muted); cursor: default; display: block; }
 

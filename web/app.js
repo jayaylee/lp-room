@@ -704,7 +704,7 @@ function renderTracks() {
   const items = side.tracks.map((tr, i) => {
     const li = document.createElement('li');
     li.tabIndex = 0;
-    if (viewSide === cur.side && i === shownTrack()) li.classList.add('now');
+    if (viewSide === cur.side && i === shownTrack()) li.classList.add('current');
     if (tr.bad) li.classList.add('bad');
     const n = document.createElement('span'); n.className = 'tn'; n.textContent = tr.n;
     const t = document.createElement('span'); t.className = 'tt-name'; t.textContent = tr.title;
